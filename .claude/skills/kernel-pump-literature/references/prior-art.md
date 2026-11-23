@@ -105,6 +105,16 @@ cost by shrinking each LP (fewer active binaries); FJ attacks it by removing the
 driven by an FJ-style inner heuristic is a natural experiment, and the `FeasibilityHeuristic`
 interface makes it a drop-in rather than a rewrite.
 
+**Now implemented** as the `fj` heuristic (`docs/spec-fj-heuristic.md`, configs 29–37), over the
+paper's own C++ reference header vendored in `extern/feasibilityjump/` at upstream commit `93f1c2a`.
+Using FJ is not a novelty claim; **the claim to protect is the KP decomposition applied to FJ**.
+Deviations from the paper's setup that a write-up must state: single-threaded on **one** model (the
+presolved one under CPLEX — the paper ran two threads, original and presolved, and the presolved
+thread alone accounted for 33 of its 123 solved MIPLIB 2017 instances); infinite bounds passed as
+±1e20 (as the Xpress driver effectively did); stagnation limit 1e8 effort as in the driver; restarts
+with fresh weights after stagnation, which the paper's driver does not do. Under Gurobi there is no
+presolve, so FJ runs on the original model.
+
 ---
 
 ## 6. Fix-propagate-repair — portfolio diving

@@ -22,16 +22,17 @@ Before concluding that a key matters for a run, check `method=` first.
 | --- | --- |
 | `solver` | only `timeLimit`, `mipPresolve`, `mipFeasEmphasis`, `multiThreading`, `printSol` |
 | `feaspump` | the above + all `fp.*`; **all `kp.*` inert** |
+| `fj` | the above + all `fj.*` + the four `fp.*` objective keys (see `fj.*` below); **all `kp.*` and every other `fp.*` key inert** |
 | `kernelpump` | the above + all `fp.*` + all `kp.*` |
 
 ## Top-level keys
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `method` | *(none — throws)* | `solver` \| `kernelpump` \| the name of any registered feasibility heuristic, run standalone over the whole problem. `feaspump` is the only one that permits it; `submip` refuses, since standalone it would duplicate `solver`. Case-insensitive; an unknown value throws and the message lists the registered names. |
+| `method` | *(none — throws)* | `solver` \| `kernelpump` \| the name of any registered feasibility heuristic, run standalone over the whole problem: `feaspump` or `fj`; `submip` refuses, since standalone it would duplicate `solver`. Case-insensitive; an unknown value throws and the message lists the registered names. |
 | `solver` | `cpx` | Backend. Only `cpx` works; others throw unless compiled in. |
 | `runName` | `default` | Goes into the output filename `s_<runName>_<prob>_<seed>.sol`. By convention the config name. |
-| `seed` | `0` | Seeds the rounder and the ranker. The only source of run-to-run variation. |
+| `seed` | `0` | Seeds the rounder and the ranker (and, for `fj`, every FJ solver run). The only source of run-to-run variation. |
 | `timeLimit` | `1e20` | Global wall-clock budget in seconds, split across buckets by KP. |
 | `solutionFolder` | `../solutions/test/` | Output directory. Must already exist. |
 | `mipPresolve` | `1` | Presolve before pumping. See the presolve-mapping section of the main skill. |
@@ -79,7 +80,7 @@ exclusive in practice; if none is set, the instance's own objective is used.
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `kp.heuristic` | `feaspump` | Name of the `FeasibilityHeuristic` implementation KP drives per bucket, resolved through `HeuristicsFactory`. `feaspump` is the classical FP via the `FeasibilityPumpHeuristic` adapter. An unregistered name is rejected early in `src/main.cpp` (loudly, before the try/catch that `-DSILENT_EXEC` would mute) and the message lists the registered names. No config in `settings/all` sets this key. |
+| `kp.heuristic` | `feaspump` | Name of the `FeasibilityHeuristic` implementation KP drives per bucket, resolved through `HeuristicsFactory`. `feaspump` is the classical FP via the `FeasibilityPumpHeuristic` adapter. An unregistered name is rejected early in `src/main.cpp` (loudly, before the try/catch that `-DSILENT_EXEC` would mute) and the message lists the registered names. Registered: `feaspump`, `submip`, `fj`. Only the non-paper configs set it: 27–28 (`submip`), 31–33 and 35–37 (`fj`). |
 | `kp.kernelRepairLpMethod` | `default` | Simplex method for the LPs solved while repairing the initial kernel (`kp.tryEnforceFeasibilityInitialKernel=1`). Same spellings as `fp.reOptMethod`: `default`→`'S'`, `primal`→`'P'`, `dual`→`'D'`, `barrier`→`'B'`. **Historical note:** these LPs used to call `FeasibilityPump::getReOptMethod()` *before* FP's `readConfig()` had run, so they always got the constructor default `'S'` regardless of `fp.reOptMethod`. This key makes the choice explicit; its default reproduces that `'S'` exactly, so no committed config changes behaviour. |
 
 ## `submip.*` — sub-MIP heuristic
@@ -109,6 +110,41 @@ Two things that bite:
 - **`# iterations` in the `.sol` file means branch-and-bound NODES** for a submip run, not pumping
   iterations. There is also no budget shared across buckets — unlike `fp.iterLimit`, each invocation
   gets a fresh node limit.
+
+## `fj.*` — Feasibility Jump
+
+Read in `FeasibilityJumpHeuristic::readConfig` (`src/fj_heuristic.cpp`). Consulted by `method=fj`
+(standalone) and `kp.heuristic=fj` (per bucket). Spec: `docs/spec-fj-heuristic.md`.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `fj.maxEffortNoImpr` | `1e8` | Effort without improvement before a stagnation stop (the FJ driver's value). Must be > 0. What happens next depends on `stopOnNoImprovement` and `fj.restarts`. |
+| `fj.maxEffort` | `0` | Cap on total FJ effort per invocation (summed over restarts and slices); `0` = no cap, the wall clock decides. Effort-capped runs are reproducible; time-capped ones are not. |
+| `fj.weightUpdateDecay` | `1.0` | `1.0` = additive constraint weights, as in the paper; `0.9999` = the driver's `-e` variant. In `(0, 1]`. |
+| `fj.restarts` | `1` | After a stagnation stop with time left and `stopOnNoImprovement=false` (standalone, KP's last bucket): start a fresh FJ run with a new seed and fresh weights, warm-started from the best point so far. `0` = the stagnated run simply continues. |
+| `fj.timeSlices` | `1` | **Standalone only** (refused under KP): split the time limit into this many equal slices, each a fresh warm-started run. The RQ3 control (`config34`). `0` is rejected on purpose — it is config34's "N not supplied" sentinel. |
+| `fj.improve` | `0` | `0` stops at the first feasible point; `1` keeps improving the objective until stagnation or the time limit. Inside KP it only acts within the bucket that found the solution. |
+| `fj.relaxContinuous` | `0` | The header's `relax_continuous` flag. With `1`, FJ ignores continuous columns in rows, so a point it finds usually fails the row check unless the continuous values happen to fit. |
+| `fj.verbosity` | `0` | The header's log level; forced to 0 under `-DSILENT_EXEC`. |
+| `fj.callbackEffort` | `500000` | Effort units between FJ's periodic callbacks, the only place the clock, Ctrl-C and stagnation are checked (upstream hardcodes 500 000). A test/tuning knob; measured overshoot at the default is ≈ 0.02 s. |
+
+Like `submip`, it has **no objective key of its own**: FJ's objective comes from the same
+`fp.forceNullObjectiveInitialLP` / `fp.forceSumVarsObjectiveInitialLP` /
+`fp.forceSumVarsObjectiveInitialLPMaxSense` / `fp.reverseObjectiveFunction` chain, with the same
+precedence. **But in FJ the objective has no effect before the first feasible point**, so with
+`fj.improve=0` the chain changes nothing in the search: under `kp.heuristic=fj`, KP⁻ and KP⁺ differ
+only through the kernel-building LP (`kp.*` keys).
+
+Things that bite:
+
+- **`# iterations` in the `.sol` file means FJ MOVES** (jumps) for an `fj` run, summed over all
+  invocations. There is no budget shared across buckets; each invocation gets the driver's time limit.
+- **`projection integrality gap` is a constraint violation, not a distance to integrality**, and
+  `real integrality gap` is 0 on FJ's integral closest point. Neither is meaningful for `fj` runs, and
+  `closest dist` values cannot be compared across heuristics.
+- FJ cannot prove infeasibility: `progressed=false` only for an empty model or Ctrl-C.
+- Presolve follows `mipPresolve` exactly as FP does; under Gurobi it reduces nothing and FJ works on
+  the original model.
 
 ## `fp.*` — Feasibility Pump
 
@@ -198,6 +234,28 @@ All FP and KP configs share: `fp.frac2int=propround`, `fp.alpha=0.0`, `fp.iterLi
 `fp.stage1NoImprIterLimit=40`, `fp.stage2NoImprIterLimit=40`, `fp.imprThreshold=0.9`,
 `fp.doStage3=0`, `fp.numFracsObj=1`, `fp.firstOptMethod=default`, `fp.reOptMethod=default`,
 `timeLimit=3600`, `mipPresolve=1`.
+
+### Not in the article: other inner heuristics
+
+None of these is in `settings/settings_list.txt`, so the paper's reproduction script never runs them.
+
+| Config | Name | Base | Change |
+| --- | --- | --- | --- |
+| `config26` | KP\*+submip | config16 | `kp.heuristic=submip` |
+| `config27` | KP⁻+submip | config17 | `kp.heuristic=submip` |
+| `config28` | KP⁺+submip | config21 | `kp.heuristic=submip` |
+| `config29` | FJ | config1 | `method=fj`, first solution |
+| `config30` | FJ-imp | config29 | `fj.improve=1` |
+| `config31` | KP\*+FJ | config16 | `kp.heuristic=fj` |
+| `config32` | KP⁻+FJ | config17 | `kp.heuristic=fj` |
+| `config33` | KP⁺+FJ | config21 | `kp.heuristic=fj` |
+| `config34` | FJ-restart | config29 | `fj.timeSlices=N` per instance and seed — **must be passed inline**; the file's `0` is refused. `script_run_experiments.sh` derives N from the config31 `.sol` (`--time-slices-from`). |
+| `config35` | KP\*+FJ-imp | config31 | `fj.improve=1` |
+| `config36` | KP⁻+FJ-imp | config32 | `fj.improve=1` |
+| `config37` | KP⁺+FJ-imp | config33 | `fj.improve=1` |
+
+The FJ configs (29–37) are specified in `docs/spec-fj-heuristic.md` §4.4; the comparisons they
+serve are in §5.1.
 
 `TESTSET.md` documents the remaining numbered configs (config2, 4–15, 22, 25), which cover
 intermediate variants and the multiple-reference-vector experiments. `config25` is `config16`

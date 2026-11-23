@@ -129,13 +129,16 @@ the `.sol` file cannot be written.
 
 `method=` (in the config or as an override) selects the code path in `src/main.cpp`: `solver` (plain
 CPLEX MIP solve), `kernelpump`, or **the name of any registered feasibility heuristic** to run it
-standalone over the whole problem — `feaspump` (the classical FP) is the only one for which that
-makes sense today. Matching is case-insensitive. The other registered heuristic, `submip`, is for
+standalone over the whole problem — `feaspump` (the classical FP) or `fj` (Feasibility Jump, which
+works in both roles: `method=fj` and `kp.heuristic=fj`, see `docs/spec-fj-heuristic.md`). Matching is
+case-insensitive. The remaining registered heuristic, `submip`, is for
 `kp.heuristic=submip` only and **refuses `method=submip`**, because standalone it would be
 `method=solver` capped at `submip.nodeLimit` (see `docs/spec-submip-heuristic.md`). Config files live in `settings/all/*.cfg` and are grouped/listed
-in `settings/settings_list.txt`. `fp.*` keys configure `FeasibilityPump`, `kp.*` keys configure `KernelPump`;
+in `settings/settings_list.txt`. `fp.*` keys configure `FeasibilityPump`, `kp.*` keys configure `KernelPump`,
+`fj.*` keys configure `FeasibilityJumpHeuristic`;
 see any file under `settings/all` for the full key set. `TESTSET.md` documents what each numbered config
-(config1…config25) varies, and the README maps the article's FP*/FP-/FP+/KP*/KP-/KP+ naming onto specific
+(config1…config37) varies (configs 26–37 are the non-article `submip`/`fj` experiments and are not in
+`settings_list.txt`), and the README maps the article's FP*/FP-/FP+/KP*/KP-/KP+ naming onto specific
 config numbers.
 
 There is no general unit test suite, but three standalone test executables exist, each built only when its
@@ -169,13 +172,16 @@ Beyond those, correctness is checked at runtime: after `kp` finds a solution it 
 every constraint against it (see the feasibility double-check block near the end of `src/main.cpp`) and throws
 if any constraint is violated. Statistical validation across configs (e.g. McNemar's test) is done separately
 in `results/src/McNemar_test.py` against `results/build`-generated CSVs — requires `statsmodels` and `pandas`.
+Time and primal gap are compared with pairwise Wilcoxon signed-rank tests (Holm-corrected, on the
+instances both configs solved) by `results/src/wilcoxon_test.py`, which reads a solutions folder's
+`.sol` files directly — requires `numpy` and `scipy`.
 
 ## Running full experiment batches
 
 Three shell scripts drive batch experiments over instance × config × seed grids; they all `cd build && make`
 before running so the binary is always current:
 
-- `script_run_experiments.sh --instances-dir PATH --instances-list FILE --solutions-dir PATH --configs-dir PATH --configs-list FILE --time-limit FLOAT --num-seeds INT [--percentage-random-sample INT]` — the general-purpose batch runner. Supports randomly sampling a percentage of the instance list.
+- `script_run_experiments.sh --instances-dir PATH --instances-list FILE --solutions-dir PATH --configs-dir PATH --configs-list FILE --time-limit FLOAT --num-seeds INT [--percentage-random-sample INT] [--time-slices-from CONFIG]` — the general-purpose batch runner. Supports randomly sampling a percentage of the instance list. A config containing `fj.timeSlices=0` (config34, the FJ-restart control) gets `fj.timeSlices=N` inline, with N read from the `.sol` of the `--time-slices-from` run (default `config31`) on the same instance and seed; list that config first.
 - `script_reproduce_experiments.sh --instances-dir PATH --instances-list FILE --configs-list FILE --time-limit FLOAT --num-seeds INT [--percentage-random-sample INT]` — reproduces the paper's experiments; auto-compiles in silent mode and writes results into a timestamped subfolder of `solutions/`.
 - `script_generate_results.sh` — post-processes a solutions folder into `summary.csv` and the LaTeX table bodies used in the article (via the `results` executable).
 - `script` (older/ad-hoc variant of the runner, has instance/solver paths hardcoded near the top — treat as a template, not a stable entry point).
@@ -229,7 +235,9 @@ one of three code paths based on `method=`:
   thin adapter `FeasibilityPumpHeuristic` (`include/kernelpump/feaspump_heuristic.h`, registered in
   `src/feaspump_heuristic.cpp`), which leaves `FeasibilityPump` itself untouched. To add another heuristic,
   implement the interface and register it in a factory recorder — no change to `KernelPump` is needed;
-  `submip` (`src/submip_heuristic.cpp`) is the second implementation and the worked example. The
+  `submip` (`src/submip_heuristic.cpp`) is the second implementation and the worked example; `fj`
+  (`src/fj_heuristic.cpp`, over the vendored `extern/feasibilityjump/feasibilityjump.hh`, which only
+  that file may include) is the third. The
   contract that matters most: **one instance per KP run**, `readConfig()` once, then `init()`+`run()` per
   bucket, because FP's iteration limits are a budget shared across all buckets. The design, the lifecycle
   contract and the behaviour-preservation traps are written up in `docs/spec-heuristic-interface.md`.

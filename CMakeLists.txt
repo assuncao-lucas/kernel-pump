@@ -71,7 +71,7 @@ find_package(MIPSTER)
 find_package(Threads)
 
 # Define libkp
-add_library(libkp STATIC src/feaspump.cpp src/feaspump_heuristic.cpp src/feasibility_heuristic.cpp src/submip_heuristic.cpp src/transformers.cpp src/ranking.cpp src/solution.cpp src/kernelpump.cpp)
+add_library(libkp STATIC src/feaspump.cpp src/feaspump_heuristic.cpp src/feasibility_heuristic.cpp src/submip_heuristic.cpp src/fj_heuristic.cpp src/transformers.cpp src/ranking.cpp src/solution.cpp src/kernelpump.cpp)
 target_link_libraries(libkp PUBLIC Utils::Lib fmt::fmt Prop::Lib)
 add_library(Kp::Lib ALIAS libkp)
 
@@ -79,6 +79,9 @@ target_include_directories(libkp PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
+# vendored Feasibility Jump header: PRIVATE, because only src/fj_heuristic.cpp may include it
+# (it declares global unscoped names; see extern/feasibilityjump/README.md)
+target_include_directories(libkp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/extern/feasibilityjump)
 
 # Define kp executable
 add_executable(kp src/main.cpp)

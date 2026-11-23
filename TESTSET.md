@@ -50,3 +50,15 @@ config23: config17 with objective MAX sum x for the kernel generation, BUT min s
 config24: config17 with Null objective in KP and FP.
 
 config25: config16 with reversed objective function KP and FP.
+
+Feasibility Jump (`fj`, docs/spec-fj-heuristic.md section 4.4). Not in settings_list.txt.
+
+config29: FJ. config1 with method=fj: Feasibility Jump standalone, stopping at the first feasible point.
+config30: FJ-imp. config29 with fj.improve=1 (keeps improving the objective after the first feasible point).
+config31: KP*+FJ. config16 with kp.heuristic=fj.
+config32: KP-+FJ. config17 with kp.heuristic=fj.
+config33: KP++FJ. config21 with kp.heuristic=fj.
+config34: FJ-restart, the RQ3 control. config29 with fj.timeSlices=N, N = FJ calls made by config31 on the same instance and seed; N must be passed inline (script_run_experiments.sh does it), the file's 0 is refused.
+config35: KP*+FJ-imp. config31 with fj.improve=1.
+config36: KP-+FJ-imp. config32 with fj.improve=1.
+config37: KP++FJ-imp. config33 with fj.improve=1.
