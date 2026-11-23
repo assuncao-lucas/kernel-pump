@@ -35,6 +35,7 @@
 #include "kernelpump/cpxmodel.h"
 #include "kernelpump/feaspump_heuristic.h"
 #include "kernelpump/submip_heuristic.h"
+#include "kernelpump/fj_heuristic.h"
 #include "kernelpump/kernelpump.h"
 
 using namespace dominiqs;
@@ -387,6 +388,159 @@ namespace
 			for (int j = 0; j < model->ncols(); ++j)
 				if (t[j] == 'B' && x[j] > 0.5)
 					++r.ones;
+		}
+		return r;
+	}
+
+	/* ------------------------------------------------------------------ *
+	 * fj fixtures (docs/spec-fj-heuristic.md section 6.2)
+	 * ------------------------------------------------------------------ */
+
+	/* Problem-build fixture, in MPS because LP format cannot state a range row or an explicit zero.
+	 *  - r1 is a G row with rhs 2 and RANGES 3 -> CPLEX type 'R', i.e. 2 <= x + y <= 5;
+	 *  - c2 lists an explicit 0 coefficient for x;
+	 *  - z is a free continuous column (both bounds infinite), w is integer in [-3.5, -1.2]. */
+	const char *kBuildMps =
+		"NAME          FJBUILD\n"
+		"ROWS\n"
+		" N  obj\n"
+		" L  c1\n"
+		" E  c2\n"
+		" G  r1\n"
+		"COLUMNS\n"
+		"    MARKER    'MARKER'    'INTORG'\n"
+		"    x         obj       1.0          c1        1.0\n"
+		"    x         c2        0.0          r1        1.0\n"
+		"    y         c1        1.0          r1        1.0\n"
+		"    w         obj      -1.0          c1        1.0\n"
+		"    MARKER    'MARKER'    'INTEND'\n"
+		"    z         c2        1.0\n"
+		"RHS\n"
+		"    rhs       c1        4.0          c2        1.0\n"
+		"    rhs       r1        2.0\n"
+		"RANGES\n"
+		"    rng       r1        3.0\n"
+		"BOUNDS\n"
+		" UP bnd       x         3.0\n"
+		" UP bnd       y         3.0\n"
+		" LO bnd       w        -3.5\n"
+		" UP bnd       w        -1.2\n"
+		" FR bnd       z\n"
+		"ENDATA\n";
+
+	/* Warm-start fixture: an integer in [0, 3], a continuous in [0, 2], a binary. */
+	const char *kProjectLp =
+		"Minimize\n"
+		" obj: x + y + b\n"
+		"Subject To\n"
+		" c1: x + y + b >= 1\n"
+		"Bounds\n"
+		" 0 <= x <= 3\n"
+		" 0 <= y <= 2\n"
+		"General\n"
+		" x\n"
+		"Binaries\n"
+		" b\n"
+		"End\n";
+
+	/* Objective fixture: binaries plus a continuous column carrying an original objective. */
+	const char *kObjLp =
+		"Maximize\n"
+		" obj: 2 x1 - 3 x2 + 5 y\n"
+		"Subject To\n"
+		" c1: x1 + x2 + y >= 1\n"
+		"Bounds\n"
+		" 0 <= y <= 4\n"
+		"Binaries\n"
+		" x1 x2\n"
+		"End\n";
+
+	/* Presolve fixture: x9 is fixed by a singleton row and d1 is a duplicate of c1, so CPLEX's
+	 * presolve reduces the model, while the knapsack rows keep it non-empty. */
+	const char *kPresolveLp =
+		"Minimize\n"
+		" obj: x1 + 2 x2 + 3 x3 + 4 x4 + 5 x5 + 6 x6 + 7 x7 + 8 x8 + x9\n"
+		"Subject To\n"
+		" c1: 3 x1 + 5 x2 + 7 x3 + 4 x4 + 6 x5 + 2 x6 + 5 x7 + 3 x8 >= 11\n"
+		" d1: 3 x1 + 5 x2 + 7 x3 + 4 x4 + 6 x5 + 2 x6 + 5 x7 + 3 x8 >= 11\n"
+		" c2: 2 x1 + 4 x2 + 3 x3 + 6 x4 + 5 x5 + 7 x6 + 3 x7 + 4 x8 <= 17\n"
+		" c3: x1 + x3 + x5 + x7 - x2 - x4 <= 2\n"
+		" s1: x9 = 1\n"
+		"Binaries\n"
+		" x1 x2 x3 x4 x5 x6 x7 x8 x9\n"
+		"End\n";
+
+	/* A larger infeasible model, so FJ does real work for the time, determinism and stagnation
+	 * checks. Every window of 3 consecutive binaries holds exactly one 1 (forcing n/3 ones in all),
+	 * while the last row asks for at least n/2. Infeasible, but only by counting, which FJ cannot
+	 * do; with mipPresolve=0 nothing else proves it either. */
+	std::string bigInfeasibleLp(int n)
+	{
+		std::string s = "Minimize\n obj: x0\nSubject To\n";
+		for (int k = 0; k + 2 < n; ++k)
+			s += " w" + std::to_string(k) + ": x" + std::to_string(k) + " + x" + std::to_string(k + 1) +
+				 " + x" + std::to_string(k + 2) + " = 1\n";
+		s += " all:";
+		for (int j = 0; j < n; ++j)
+			s += (j ? " + x" : " x") + std::to_string(j);
+		s += " >= " + std::to_string(n / 2) + "\nBinaries\n";
+		for (int j = 0; j < n; ++j)
+			s += " x" + std::to_string(j) + "\n";
+		return s + "End\n";
+	}
+
+	struct FjRun
+	{
+		bool initOk = false;
+		HeuristicOutcome outcome;
+		FeasibilityJumpHeuristic::CallStats stats;
+		std::vector<double> solution;
+		std::vector<double> closest;
+		double closestDist = INFBOUND;
+		int iterations = 0;
+		bool solutionVerified = false;
+		int ncolsCaller = 0;
+		int ncolsWorking = 0;
+		bool hasPresolve = false;
+		std::vector<double> presolvedClosest; //< closest mapped back into the working space
+	};
+
+	/* Drive FeasibilityJumpHeuristic directly on a model whose answer is known by hand. */
+	FjRun runFj(const std::string &scratch, const std::string &cfgName, const std::string &extraKeys,
+				const std::string &modelPath, double timeLimit, const HeuristicStart &start = HeuristicStart(),
+				bool stopOnNoImprovement = false)
+	{
+		std::string cfg = std::string("solver=cpx\nmethod=fj\nmipPresolve=0\nmultiThreading=0\n"
+									  "modelLogging=0\nseed=1\n") +
+						  extraKeys;
+		std::string cfgPath = writeFile(scratch, cfgName, cfg);
+		gConfig().load(cfgPath, /*merge=*/false);
+
+		MIPModelPtr model(new CPXModel());
+		model->intParam(IntParam::Threads, 1);
+		model->readModel(modelPath);
+
+		FjRun r;
+		FeasibilityJumpHeuristic h;
+		h.validateConfig(false);
+		h.readConfig();
+		r.ncolsCaller = model->ncols();
+		r.initOk = h.init(model);
+		if (!r.initOk)
+			return r;
+		r.outcome = h.run(timeLimit, start, stopOnNoImprovement);
+		r.stats = h.lastCallStats();
+		r.closestDist = h.getClosestDist();
+		h.getClosestFrac(r.closest);
+		r.iterations = h.getIterations();
+		r.hasPresolve = h.hasPresolve();
+		r.ncolsWorking = h.lastProblem().ncols();
+		if (r.hasPresolve && !r.closest.empty())
+			r.presolvedClosest = model->presolveSolution(r.closest);
+		if (r.outcome.foundSolution)
+		{
+			h.getSolution(r.solution);
+			r.solutionVerified = (r.solution.size() == (size_t)model->ncols()) && model->isSolutionFeasible(r.solution);
 		}
 		return r;
 	}
@@ -803,6 +957,320 @@ int main(int argc, char const *argv[])
 			check(r.foundSolution, "KP+submip finds a solution on the fixture");
 			check(r.lastBucketVisited >= 0 && r.lastBucketVisited <= r.numBuckets,
 				  "lastBucketVisited stays in range");
+		}
+
+		/* ============================================================== *
+		 * 5c. the fj heuristic (docs/spec-fj-heuristic.md section 6.2)
+		 * ============================================================== */
+		const std::string bigInfPath = writeFile(scratch, "fj_big_infeasible.lp", bigInfeasibleLp(600));
+		const std::string smallInfPath = writeFile(scratch, "fj_infeasible.lp", kInfeasibleLp);
+
+		section("fj 1: registration and dispatch");
+		{
+			std::vector<std::string> ids;
+			HeuristicsFactory::getInstance().getIDs(std::back_inserter(ids));
+			check(std::find(ids.begin(), ids.end(), "fj") != ids.end(), "\"fj\" is registered by libkp's static recorder");
+			check(resolveHeuristicName("fj") == "fj", "fj resolves for method=/kp.heuristic");
+			check(resolveHeuristicName("FJ") == "fj", "...case-insensitively");
+			FeasibilityHeuristicPtr h(HeuristicsFactory::getInstance().create("fj"));
+			check(h != nullptr && h->name() == "fj", "create(\"fj\") yields a usable object");
+			check(h && h->getIterations() == 0, "a fresh fj reports 0 moves");
+
+			// both roles accepted with the defaults
+			gConfig().load(writeFile(scratch, "cfg_fj_defaults.cfg", "solver=cpx\n"), false);
+			bool threwKp = false, threwAlone = false;
+			try { h->validateConfig(true); } catch (const std::exception &) { threwKp = true; }
+			try { h->validateConfig(false); } catch (const std::exception &) { threwAlone = true; }
+			check(!threwKp && !threwAlone, "default fj config is accepted as kp.heuristic=fj and as method=fj");
+
+			auto refused = [&](const std::string &keys, bool kp) {
+				gConfig().load(writeFile(scratch, "cfg_fj_bad.cfg", "solver=cpx\n" + keys), false);
+				try { h->validateConfig(kp); } catch (const std::exception &) { return true; }
+				return false;
+			};
+			check(refused("fj.maxEffortNoImpr=0\n", false), "fj.maxEffortNoImpr <= 0 is refused");
+			check(refused("fj.maxEffort=-1\n", false), "fj.maxEffort < 0 is refused");
+			check(refused("fj.weightUpdateDecay=1.5\n", false), "fj.weightUpdateDecay > 1 is refused");
+			check(refused("fj.timeSlices=0\n", false), "fj.timeSlices=0 is refused (config34 without its inline N)");
+			check(refused("fj.timeSlices=4\n", true), "fj.timeSlices > 1 is refused under kp.heuristic=fj");
+			check(!refused("fj.timeSlices=4\n", false), "...and accepted for method=fj");
+		}
+
+		section("fj 2: feasible toy MIP");
+		{
+			auto r = runFj(scratch, "cfg_fj_feas.cfg", "", modelPath, 10.0);
+			check(r.initOk, "init() succeeds");
+			check(r.outcome.foundSolution && r.outcome.progressed, "feasible toy -> {true, true}");
+			check(r.solutionVerified, "...and the returned point passes isSolutionFeasible()");
+			check(r.closestDist == 0.0, "getClosestDist() is 0 when a solution was found");
+			check(r.stats.lastStop == FjStop::Solution, "fj.improve=0 stops at the first feasible point");
+			check(r.iterations > 0 && r.iterations == r.stats.moves, "getIterations() reports the moves made");
+		}
+
+		section("fj 3: infeasible toy MIP");
+		{
+			auto r = runFj(scratch, "cfg_fj_inf.cfg", "fj.maxEffortNoImpr=100000\nfj.callbackEffort=10000\n",
+						   smallInfPath, 0.5);
+			check(r.initOk, "init() succeeds without presolve (FJ cannot prove infeasibility)");
+			check(!r.outcome.foundSolution && r.outcome.progressed,
+				  "infeasible toy -> {false, true} at the time limit, never {false, false}");
+			check(r.closestDist > 0.0 && r.closestDist < INFBOUND, "closest point has a finite, positive violation");
+			check(r.closest.size() == (size_t)r.ncolsCaller, "closest point is in the caller's space");
+			bool integral = std::all_of(r.closest.begin(), r.closest.end(),
+										[](double v) { return v == std::round(v); });
+			check(integral, "closest point is integral by construction");
+		}
+
+		section("fj 4: problem build");
+		{
+			const std::string buildPath = writeFile(scratch, "fj_build.mps", kBuildMps);
+			MIPModelPtr m(new CPXModel());
+			m->readModel(buildPath);
+			auto obj = FeasibilityJumpHeuristic::objectiveCoefficients(*m, false, false, false, false);
+			FjProblem p = FeasibilityJumpHeuristic::buildProblem(*m, obj);
+			std::vector<std::string> names;
+			m->colNames(names);
+			auto col = [&](const std::string &nm) {
+				return (int)(std::find(names.begin(), names.end(), nm) - names.begin());
+			};
+			const int x = col("x"), y = col("y"), z = col("z"), w = col("w");
+
+			check(m->nrows() == 3 && p.rows.size() == 4, "3 rows with one range row give 4 FJ rows");
+			check(p.numRangeRowsSplit == 1, "exactly one range row is split");
+			bool foundLo = false, foundHi = false;
+			for (auto &r : p.rows)
+			{
+				bool isR1 = r.idx.size() == 2 &&
+							std::find(r.idx.begin(), r.idx.end(), x) != r.idx.end() &&
+							std::find(r.idx.begin(), r.idx.end(), y) != r.idx.end() && r.coef[0] == 1.0 &&
+							r.coef[1] == 1.0;
+				if (isR1 && r.sense == 'G' && r.rhs == 2.0)
+					foundLo = true;
+				if (isR1 && r.sense == 'L' && r.rhs == 5.0)
+					foundHi = true;
+			}
+			check(foundLo && foundHi, "...into x + y >= 2 and x + y <= 5 (MPS range 3 on a G row with rhs 2)");
+
+			/* An L row with an MPS range is stored by CPLEX with a NEGATIVE range value, which
+			 * CPXModel::row() does not normalise (it asserts rngval >= 0). The adapter must refuse
+			 * it loudly rather than build a shifted row (spec section 3.3). */
+			std::string negMps = kBuildMps;
+			const std::string gRow = " G  r1", rhs2 = "    rhs       r1        2.0";
+			negMps.replace(negMps.find(gRow), gRow.size(), " L  r1");
+			negMps.replace(negMps.find(rhs2), rhs2.size(), "    rhs       r1        5.0");
+			MIPModelPtr mneg(new CPXModel());
+			mneg->readModel(writeFile(scratch, "fj_build_neg.mps", negMps));
+			bool threwNeg = false;
+			try
+			{
+				FeasibilityJumpHeuristic::buildProblem(
+					*mneg, FeasibilityJumpHeuristic::objectiveCoefficients(*mneg, false, false, false, false));
+			}
+			catch (const std::exception &)
+			{
+				threwNeg = true;
+			}
+			check(threwNeg, "a range row with a negative range value is refused with an error");
+
+			bool noZero = true;
+			for (auto &r : p.rows)
+				for (double c : r.coef)
+					if (c == 0.0)
+						noZero = false;
+			check(noZero, "no FJ row contains a zero coefficient");
+			std::cout << "         (explicit zeros dropped by the adapter: " << p.numZeroCoefsDropped
+					  << "; CPLEX may already drop them when reading)\n";
+
+			check(p.lb[z] == -INFBOUND && p.ub[z] == INFBOUND && p.numInfiniteBounds == 2,
+				  "a free column gets +-INFBOUND (finite), never +-inf");
+			check(p.lb[w] == -3.0 && p.ub[w] == -2.0, "integer bounds are rounded inwards ([-3.5,-1.2] -> [-3,-2])");
+			check(p.isInteger[x] && p.isInteger[w] && !p.isInteger[z], "B/I columns become Integer, C stays Continuous");
+
+			auto s0 = FeasibilityJumpHeuristic::defaultStart(p);
+			check(std::all_of(s0.begin(), s0.end(), [](double v) { return std::isfinite(v); }),
+				  "every start value is finite");
+			check(s0[z] == 0.0 && s0[x] == 0.0 && s0[w] == -2.0,
+				  "the start is the value closest to 0 within the bounds (free -> 0, [-3,-2] -> -2)");
+		}
+
+		section("fj 5: warm start is projected onto the current bounds");
+		{
+			const std::string projPath = writeFile(scratch, "fj_project.lp", kProjectLp);
+			MIPModelPtr m(new CPXModel());
+			m->readModel(projPath);
+			std::vector<std::string> names;
+			m->colNames(names);
+			auto col = [&](const std::string &nm) {
+				return (int)(std::find(names.begin(), names.end(), nm) - names.begin());
+			};
+			const int x = col("x"), y = col("y"), b = col("b");
+
+			HeuristicStart start;
+			start.frac.assign(m->ncols(), 0.0);
+			start.frac[x] = 7.6;  // above ub 3, integer
+			start.frac[y] = -1.2; // below lb 0, continuous
+			start.frac[b] = 0.6;  // inside, binary -> rounded
+			start.dist = 1.0;
+			auto r = runFj(scratch, "cfg_fj_proj.cfg", "", projPath, 5.0, start);
+			const auto &s = r.stats.firstStart;
+			check(s.size() == (size_t)m->ncols(), "the projected start has the working model's size");
+			check(s.size() == (size_t)m->ncols() && s[x] == 3.0 && s[y] == 0.0 && s[b] == 1.0,
+				  "out-of-bounds values are clipped and integers rounded before solve() (7.6->3, -1.2->0, 0.6->1)");
+
+			std::vector<double> bad(m->ncols(), std::nan(""));
+			FjProblem p = FeasibilityJumpHeuristic::buildProblem(
+				*m, FeasibilityJumpHeuristic::objectiveCoefficients(*m, false, false, false, false));
+			auto proj = FeasibilityJumpHeuristic::projectStart(p, bad);
+			check(proj == FeasibilityJumpHeuristic::defaultStart(p), "non-finite start values fall back to the default start");
+			auto wrong = FeasibilityJumpHeuristic::projectStart(p, std::vector<double>(1, 1.0));
+			check(wrong == FeasibilityJumpHeuristic::defaultStart(p), "a start of the wrong size falls back to the default start");
+
+			auto r0 = runFj(scratch, "cfg_fj_proj0.cfg", "", projPath, 5.0);
+			check(std::all_of(r0.stats.firstStart.begin(), r0.stats.firstStart.end(), [](double v) { return v == 0.0; }),
+				  "with no warm start every variable starts at 0 (all-zeros for binaries)");
+		}
+
+		section("fj 6: time limit overshoot");
+		{
+			// callbacks every 500000 effort units (the upstream default), the only place the clock is read
+			const double tl = 1.0;
+			auto r = runFj(scratch, "cfg_fj_time.cfg", "fj.restarts=0\n", bigInfPath, tl);
+			check(r.stats.lastStop == FjStop::TimeLimit, "an infeasible model stops on the time limit");
+			const double overshoot = r.stats.elapsed - tl;
+			std::cout << "         elapsed " << r.stats.elapsed << " s for a " << tl << " s limit (overshoot "
+					  << overshoot << " s, moves " << r.stats.moves << ")\n";
+			check(overshoot < 0.25, "the run overshoots timeLimit by less than 0.25 s");
+		}
+
+		section("fj 7: determinism");
+		{
+			// stopped by an effort cap, not the clock, so the trajectory is reproducible
+			const std::string keys = "fj.restarts=0\nfj.maxEffort=3000000\n";
+			auto a = runFj(scratch, "cfg_fj_det_a.cfg", keys, bigInfPath, 60.0);
+			auto b = runFj(scratch, "cfg_fj_det_b.cfg", keys, bigInfPath, 60.0);
+			auto c = runFj(scratch, "cfg_fj_det_c.cfg", keys + "seed=2\n", bigInfPath, 60.0);
+			check(a.stats.lastStop == FjStop::EffortLimit, "the run stops on fj.maxEffort");
+			check(a.stats.moves == b.stats.moves && a.closest == b.closest && a.closestDist == b.closestDist,
+				  "same seed -> same moves and the same closest point");
+			check(a.stats.seeds != c.stats.seeds && (a.stats.moves != c.stats.moves || a.closest != c.closest),
+				  "a different seed gives a different run");
+		}
+
+		section("fj 8: the objective follows FP's initial-LP rules");
+		{
+			const std::string objPath = writeFile(scratch, "fj_obj.lp", kObjLp);
+			MIPModelPtr m(new CPXModel());
+			m->readModel(objPath);
+			std::vector<std::string> names;
+			m->colNames(names);
+			auto col = [&](const std::string &nm) {
+				return (int)(std::find(names.begin(), names.end(), nm) - names.begin());
+			};
+			const int x1 = col("x1"), x2 = col("x2"), y = col("y");
+			auto obj = [&](bool n_, bool s_, bool mx_, bool rv_) {
+				return FeasibilityJumpHeuristic::objectiveCoefficients(*m, n_, s_, mx_, rv_);
+			};
+			auto allZero = [](const std::vector<double> &v) {
+				return std::all_of(v.begin(), v.end(), [](double c) { return c == 0.0; });
+			};
+
+			auto orig = obj(false, false, false, false);
+			check(orig[x1] == -2.0 && orig[x2] == 3.0 && orig[y] == -5.0,
+				  "original objective of a MAX model is negated (FJ minimises)");
+			auto mn = obj(false, true, false, false);
+			check(mn[x1] == 1.0 && mn[x2] == 1.0 && mn[y] == 0.0, "sum-of-binaries MIN: +1 on binaries, 0 elsewhere");
+			auto mx = obj(false, true, true, false);
+			check(mx[x1] == -1.0 && mx[x2] == -1.0 && mx[y] == 0.0, "sum-of-binaries MAX: -1 on binaries (towards all-ones)");
+			check(allZero(obj(true, false, false, false)), "null objective: all zeros");
+			check(allZero(obj(true, true, true, false)), "null takes precedence over sum-of-binaries, as in FP");
+			auto rev = obj(false, true, false, true);
+			check(rev[x1] == -1.0 && rev[y] == 0.0, "reverseObjectiveFunction flips the sense last (MIN -> MAX)");
+			auto revOrig = obj(false, false, false, true);
+			check(revOrig[x1] == 2.0 && revOrig[y] == 5.0, "...also on the original objective");
+			check(allZero(obj(true, false, false, true)), "a reversed null objective stays null");
+		}
+
+		section("fj 9: presolve round trip");
+		{
+			const std::string prePath = writeFile(scratch, "fj_presolve.lp", kPresolveLp);
+			auto r = runFj(scratch, "cfg_fj_pre.cfg", "mipPresolve=1\n", prePath, 5.0);
+			check(r.initOk, "init() succeeds with mipPresolve=1");
+			if (!r.hasPresolve)
+				std::cout << "         NOTE: CPLEX made no usable reduction on this fixture, so the\n"
+							 "               round-trip checks below run on an unpresolved model.\n";
+			else
+				check(r.ncolsWorking < r.ncolsCaller, "FJ works on the presolved (smaller) model");
+			check(r.closest.size() == (size_t)r.ncolsCaller, "the closest point is postsolved to the caller's size");
+			check(!r.outcome.foundSolution || r.solutionVerified,
+				  "a solution found on the presolved model passes the row check on the original");
+			if (r.hasPresolve)
+				check(r.presolvedClosest.size() == (size_t)r.ncolsWorking,
+					  "presolveSolution() maps it back to the working size");
+
+			// and it is usable as the next warm start
+			HeuristicStart ws;
+			ws.frac = r.closest;
+			ws.dist = r.closestDist;
+			auto r2 = runFj(scratch, "cfg_fj_pre2.cfg", "mipPresolve=1\n", prePath, 5.0, ws);
+			check(r2.stats.firstStart.size() == (size_t)r2.ncolsWorking,
+				  "a postsolved point fed back as warm start arrives in the working space");
+		}
+
+		section("fj 10: stagnation and restarts");
+		{
+			const std::string keys = "fj.maxEffortNoImpr=200000\nfj.callbackEffort=10000\n";
+			auto a = runFj(scratch, "cfg_fj_stag_a.cfg", keys, bigInfPath, 10.0, HeuristicStart(), true);
+			check(a.stats.lastStop == FjStop::Stagnation && a.stats.solverRuns == 1 && a.stats.elapsed < 10.0,
+				  "stopOnNoImprovement=true: the run returns on stagnation, with no restart");
+			check(a.outcome.progressed && !a.outcome.foundSolution, "...reporting {false, true}");
+
+			auto b = runFj(scratch, "cfg_fj_stag_b.cfg", keys + "fj.restarts=1\n", bigInfPath, 1.0, HeuristicStart(), false);
+			bool distinctSeeds = true;
+			for (size_t i = 1; i < b.stats.seeds.size(); ++i)
+				if (b.stats.seeds[i] == b.stats.seeds[i - 1])
+					distinctSeeds = false;
+			check(b.stats.restarts >= 1 && b.stats.solverRuns == b.stats.restarts + 1,
+				  "stopOnNoImprovement=false, fj.restarts=1: stagnation starts a fresh run");
+			check(distinctSeeds, "...with a new seed each time");
+			check(b.stats.lastStop == FjStop::TimeLimit, "...until the time limit");
+
+			auto c = runFj(scratch, "cfg_fj_stag_c.cfg", keys + "fj.restarts=0\n", bigInfPath, 1.0, HeuristicStart(), false);
+			check(c.stats.restarts == 0 && c.stats.solverRuns == 1 && c.stats.lastStop == FjStop::TimeLimit,
+				  "fj.restarts=0: the stagnated run simply continues to the time limit");
+
+			auto d = runFj(scratch, "cfg_fj_slices.cfg", keys + "fj.restarts=0\nfj.timeSlices=3\n", bigInfPath, 1.5);
+			check(d.stats.slicesUsed == 3 && d.stats.solverRuns == 3,
+				  "fj.timeSlices=3: three fresh runs, one per slice");
+			check(d.stats.elapsed < 1.5 + 0.25, "...within the overall time limit");
+
+			// moves accumulate across invocations of one instance (the only carried-over budget-free state)
+			gConfig().load(writeFile(scratch, "cfg_fj_acc.cfg", "solver=cpx\nmipPresolve=0\nseed=1\n" + keys), false);
+			MIPModelPtr m(new CPXModel());
+			m->readModel(bigInfPath);
+			FeasibilityJumpHeuristic h;
+			h.readConfig();
+			h.init(m);
+			h.run(0.2, HeuristicStart(), true);
+			const int after1 = h.getIterations();
+			const auto seeds1 = h.lastCallStats().seeds;
+			h.init(m);
+			h.run(0.2, HeuristicStart(), true);
+			check(h.getIterations() > after1, "the move total accumulates across invocations");
+			check(!seeds1.empty() && !h.lastCallStats().seeds.empty() && h.lastCallStats().seeds.front() != seeds1.front(),
+				  "...and the seed counter carries over, so the next invocation uses a new seed");
+		}
+
+		section("fj: driven by KernelPump end to end");
+		{
+			RunResult r = runKp(scratch, "cfg_kp_fj.cfg", baseConfig("fj", /*forceBucketVars=*/true), modelPath);
+			check(r.initOk, "KernelPump::Init succeeds with kp.heuristic=fj");
+			check(r.foundSolution, "KP+fj finds a solution on the fixture");
+			check(r.lastBucketVisited >= 0 && r.lastBucketVisited <= r.numBuckets, "lastBucketVisited stays in range");
+			check(r.iterations > 0, "# iterations reports FJ moves");
+
+			RunResult r0 = runKp(scratch, "cfg_kp_fj0.cfg", baseConfig("fj", /*forceBucketVars=*/false), modelPath);
+			check(r0.initOk && r0.foundSolution,
+				  "KP+fj also works with selective absorption (fj reports its own closest point)");
 		}
 
 		/* ============================================================== *

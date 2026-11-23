@@ -1,6 +1,8 @@
 # Spec: Feasibility Jump (`fj`) as a feasibility heuristic, standalone and inside the Kernel Pump
 
-**Status:** specified, not implemented. The open questions were settled on 2026-11-23 (§6.4).
+**Status:** F0–F5 implemented (2026-11-23); F6–F8 (pilot, full protocol, Gurobi check) not run yet.
+The open questions were settled on 2026-11-23 (§6.4). Where the implementation departs from this
+text, §6.5 says so.
 **Branch:** `feasibility-jump`, created from `origin/generic_interface` @ `4c881bae`
 **Scope:** `extern/feasibilityjump/`, `include/kernelpump/`, `src/`, `tests/`, `settings/`, `results/`, the scripts and docs
 **Prerequisite:** the `FeasibilityHeuristic` interface (`docs/spec-heuristic-interface.md`, landed)
@@ -133,7 +135,7 @@ the final assignment only. That loses the best point seen during the run, so it 
 | Model element | Mapping |
 | --- | --- |
 | columns | `col()` / `lbs`, `ubs`, `ctypes`, `objcoefs`. `B` and `I` become `Integer`; `C` becomes `Continuous` |
-| infinite bounds (±1e20 on CPLEX, `GRB_INFINITY`) | passed as ±∞. The adapter sets the start value (§3.5) rather than relying on `addVar`'s default of `lb` |
+| infinite bounds (±1e20 on CPLEX, `GRB_INFINITY`) | passed as ±1e20, not ±∞ (§6.5). The adapter sets the start value (§3.5) rather than relying on `addVar`'s default of `lb` |
 | rows `L`, `G`, `E` | `Lte`, `Gte`, `Equal` |
 | range rows `R` | split into a `Gte` row and an `Lte` row; a negative range is an error |
 | zero coefficients | dropped before `addConstraint`, because the header divides by them |
@@ -431,3 +433,16 @@ F0–F7 run on a machine with a CPLEX licence.
 | 3 | Violation in the `.sol` file | none; a run that does not converge reports violation = ∞ (§3.8) |
 | 4 | Shuffled-bucket control | follow-up, outside this work (§5.3) |
 | 5 | Config numbers | 29–37, as listed in §4.4 |
+
+### 6.5 Implementation notes: where the code departs from this text
+
+| Item | Spec | Implemented | Why |
+| --- | --- | --- | --- |
+| infinite bounds (§3.3) | passed as ±∞ | passed as ±1e20 | `JumpMove::updateValue` starts its sweep at `lb`; with `lb = −∞` it computes `∞ − ∞ = NaN`. ±1e20 is also what the reference effectively used, since Xpress's infinity is 1e20 |
+| `getClosestDist()` (§3.7) | lowest violation seen | the point is chosen by FJ's own violation (patch P1/P2, in the working space); the value reported is that point's violation **on the caller's model** after postsolve | per-bucket presolved models differ, so only the caller's rows give KP a distance comparable across buckets |
+| zero coefficients (§3.3) | dropped | dropped; CPLEX already drops explicit zeros on read, so the guard never fires under `solver=cpx` | — |
+| range rows (§3.3) | negative range is an error | enforced; but `CPXModel::row()` only *asserts* `rngval ≥ 0`, so under CPLEX an `L` row with an MPS range (stored with a negative range) reaches the adapter shifted and is refused. None of the three test sets has such a row; the one ranged MIPLIB 2017 instance (`ns1644855`) has only positive ranges | a pre-existing backend issue that also affects FP's row data; out of scope here |
+| restarts / slices seeds (§3.6) | new seed per run | `seed + 1000003·k`, `k` counting every FJ solver run of the heuristic instance, so seeds never repeat within a KP run | — |
+| `N` for config34 (§5.3) | FJ calls made by KP\*+FJ | `last bucket visited + 1 − first bucket to iter pump` from the config31 `.sol` (1 if FJ never ran): buckets before the first one that iterated were proven infeasible by presolve and never reached FJ | `.sol` has no per-call count; this is exact unless presolve proves a *later* bucket infeasible, which then over-counts by one per such bucket |
+| callback interval (§3.6, test 6) | shorten only if overshoot is too large | upstream's 500 000 kept; exposed as `fj.callbackEffort` (patch P3) | measured overshoot: ≤ 0.02 s on the 17 golden instances at 30 s, 0.0003 s in test 6 |
+| row check (§3.7) | `isSolutionFeasible(x)` | also checks integrality and the caller's bounds at 1e-6 | a phantom point outside KP's pinned bounds would corrupt the run |
