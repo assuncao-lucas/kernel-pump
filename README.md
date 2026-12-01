@@ -42,6 +42,14 @@ If `GUROBI_HOME` is set (or `-DGUROBI_HOME=...` is passed), CMake also builds th
 ```
 Without `grb.licenseFile` the run stops before starting Gurobi. MIP presolve is not yet supported with Gurobi, so FP/KP run on the original model.
 
+### MIPster (experimental)
+
+[MIPster](https://h-g-s.github.io/mipster/) is an open-source (EPL-2.0) fork of CBC, used through its C API. Point `MIPSTER_HOME` at an unpacked release (e.g. `mipster-windows-x86_64.zip`, or a Linux tarball/install prefix) and CMake builds the backend; on Windows the MinGW-built `libmipster-0.dll` and its runtime DLLs are copied next to `kp.exe`:
+```
+cmake --preset windows-release -DCPLEX_ROOT_DIR=... -DMIPSTER_HOME=C:/mipster-0.3.12
+```
+Select it with `solver=mipster`. When MIPster is compiled in, it is also the default solver for `method=solver` if the config does not set `solver=` (every config in `settings/all` sets `solver=cpx` explicitly, so their behaviour is unchanged). As with Gurobi, MIP presolve is not supported, so FP/KP run on the original model. `mipstermodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend.
+
 ### Results
 
 There is a sub-project dedicated to generating the results summary and LaTeX tables. It should also be compiled similarly as the main project. 
