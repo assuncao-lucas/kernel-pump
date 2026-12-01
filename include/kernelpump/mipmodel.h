@@ -64,6 +64,16 @@ enum class DblAttr
 	MIPDualBound
 };
 
+/* Map a ranged row from CPLEX's (rhs, rngval) encoding, where rngval may be negative, onto the
+ * encoding of row() and Constraint: rhs = upper end, rngval = width >= 0, i.e. [rhs-rngval, rhs]. */
+inline void normalizeRangedRow(double &rhs, double &rngval)
+{
+	if (rngval >= 0.0)
+		rhs += rngval; // [rhs, rhs+rngval]
+	else
+		rngval = -rngval; // [rhs+rngval, rhs]: rhs already is the upper end
+}
+
 /* Interface for a MIP model and solver */
 class MIPModelI
 {
@@ -347,16 +357,11 @@ private:
 		for (int i = 0; i < end; ++i)
 		{
 			(*constraints)[i] = std::make_shared<Constraint>();
-			// CPLEX treats ranged rows considering the constraint satisfied
-			// if the linear expression is in the range [rhs, rhs+rngval].
-			// However, we interpret ranged rows differently, and the allowed
-			// range is [rhs-rngval,rhs] (in both cases, rngval >= 0).
-			// So we might have to update the rhs
+			// range() follows CPLEX: a ranged row allows [rhs, rhs+rngval] when rngval >= 0
+			// and [rhs+rngval, rhs] when rngval < 0 (CPLEX reads an MPS L row with RANGES that way).
+			// A Constraint instead allows [rhs-range, rhs] with range >= 0.
 			if (sense[i] == 'R')
-			{
-				DOMINIQS_ASSERT(rngval[i] >= 0.0);
-				(rhs[i]) += rngval[i];
-			}
+				normalizeRangedRow(rhs[i], rngval[i]);
 
 			// fill the actual Constraint objects with the previously filled structures.
 			auto &curr_constraint = *((*constraints)[i]);
