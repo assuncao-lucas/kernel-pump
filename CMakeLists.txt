@@ -64,6 +64,9 @@ find_package(ORTOOLS)
 # Find GUROBI library (optional; building and linking need no license)
 find_package(GUROBI)
 
+# Find MIPSTER library (optional; MIPSTER_HOME points at a release/install prefix)
+find_package(MIPSTER)
+
 # Find Threads
 find_package(Threads)
 
@@ -135,6 +138,23 @@ if (GUROBI_FOUND)
   if (WIN32 AND GUROBI_RUNTIME_LIBRARY)
     # copy the DLL next to the executable so runs do not depend on PATH
     add_custom_command(TARGET kp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${GUROBI_RUNTIME_LIBRARY}" "$<TARGET_FILE_DIR:kp>")
+  endif()
+endif()
+
+if (MIPSTER_FOUND)
+  target_compile_definitions(libkp PUBLIC HAS_MIPSTER=1)
+  target_compile_definitions(kp PUBLIC HAS_MIPSTER=1)
+  target_sources(libkp PRIVATE src/mipstermodel.cpp)
+  target_link_libraries(libkp PUBLIC Mipster::Mipster)
+  # interface tests on toy models, compared against CPLEX when it is available (see the test)
+  add_executable(mipstermodel_test tests/mipstermodel_test.cpp)
+  target_link_libraries(mipstermodel_test PRIVATE Kp::Lib)
+  if (WIN32 AND MIPSTER_RUNTIME_DIR)
+    # copy libmipster-0.dll and its MinGW runtime DLLs next to the executables so runs do not depend on PATH
+    file(GLOB MIPSTER_RUNTIME_DLLS "${MIPSTER_RUNTIME_DIR}/*.dll")
+    foreach (_target kp mipstermodel_test)
+      add_custom_command(TARGET ${_target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MIPSTER_RUNTIME_DLLS} "$<TARGET_FILE_DIR:${_target}>")
+    endforeach()
   endif()
 endif()
 

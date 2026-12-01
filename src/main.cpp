@@ -42,6 +42,9 @@
 #ifdef HAS_GUROBI
 #include "kernelpump/grbmodel.h"
 #endif
+#ifdef HAS_MIPSTER
+#include "kernelpump/mipstermodel.h"
+#endif
 #include <fmt/format.h>
 
 // macro type savers
@@ -65,10 +68,19 @@ int main(int argc, char const *argv[])
 	std::string solution_folder = gConfig().get("solutionFolder", std::string("../solutions/test/"));
 	std::string runName = gConfig().get("runName", std::string("default"));
 	std::string testset = gConfig().get("testset", std::string("unknown"));
-	std::string solver = gConfig().get("solver", std::string("cpx"));
+	std::string method = gConfig().get("method", std::string(""));
+	// Default backend: MIPster for the plain MIP solve (method=solver) when it was compiled in,
+	// CPLEX otherwise. An explicit solver= key always wins.
+	std::string defaultSolver = "cpx";
+#ifdef HAS_MIPSTER
+	std::string methodUpper = method;
+	std::transform(methodUpper.begin(), methodUpper.end(), methodUpper.begin(), ::toupper);
+	if (methodUpper == "SOLVER")
+		defaultSolver = "mipster";
+#endif
+	std::string solver = gConfig().get("solver", defaultSolver);
 	bool mipPresolve = gConfig().get("mipPresolve", true);
 	bool mipFeasEmphasis = gConfig().get("mipFeasEmphasis", false);
-	std::string method = gConfig().get("method", std::string(""));
 	bool modelLogging = gConfig().get("modelLogging", true);
 	bool multiThreading = gConfig().get("multiThreading", 0);
 	bool printSol = gConfig().get("printSol", false);
@@ -157,6 +169,16 @@ int main(int argc, char const *argv[])
 	}
 #else
 	if (solver == "grb")
+		throw std::runtime_error(fmt::format("Did not compile support for solver {}", solver));
+#endif
+#ifdef HAS_MIPSTER
+	if (solver == "mipster")
+	{
+		model = MIPModelPtr(new MipsterModel());
+		consoleInfo("MIPster {}", MipsterModel::version());
+	}
+#else
+	if (solver == "mipster")
 		throw std::runtime_error(fmt::format("Did not compile support for solver {}", solver));
 #endif
 
