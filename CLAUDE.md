@@ -83,7 +83,8 @@ make -j12
 cd ..
 ```
 
-**Only the CPLEX interface (`solver=cpx`) is currently functional**; XPRESS/SCIP/PDLP model classes exist
+**CPLEX (`solver=cpx`) is the reference backend** (all published experiments use it); Gurobi (`solver=grb`) and
+MIPster (`solver=mipster`) work but are less exercised and have no MIP presolve. XPRESS/SCIP/PDLP model classes exist
 (`src/xprsmodel.cpp`, `src/scipmodel.cpp`, `src/pdlpmodel.cpp`) and compile conditionally (`HAS_CPLEX`,
 `HAS_XPRESS`, `HAS_SCIP`, `HAS_ORTOOLS` feature macros set by CMake `find_package` results), but are not
 production-ready. Solver availability is auto-detected — omit a `-D..._DIR` if that solver isn't installed and
@@ -137,7 +138,7 @@ see any file under `settings/all` for the full key set. `TESTSET.md` documents w
 (config1…config25) varies, and the README maps the article's FP*/FP-/FP+/KP*/KP-/KP+ naming onto specific
 config numbers.
 
-There is no general unit test suite, but two standalone test executables exist, each built only when its
+There is no general unit test suite, but three standalone test executables exist, each built only when its
 dependency is found and run manually:
 
 - `heuristic_interface_test <scratch dir>` (`tests/heuristic_interface_test.cpp`, needs CPLEX) — contract
@@ -146,6 +147,9 @@ dependency is found and run manually:
   warm-start forwarding, per-bucket time budgets) plus every kernel-absorption branch, including the ones
   no config in `settings/all` reaches. Exits non-zero on failure.
 - `grbmodel_test <license file> <scratch dir>` (`tests/grbmodel_test.cpp`, needs Gurobi).
+- `mipstermodel_test <scratch dir>` (`tests/mipstermodel_test.cpp`, needs MIPster) — `MipsterModel` on toy
+  models, plus a field-by-field comparison with `CPXModel` (data, row encodings, LP and MIP results) when
+  CPLEX is compiled in.
 
 For *behavioural* regressions — a change that compiles and still finds solutions but has altered the
 search trajectory, and therefore the article's numbers — use the **`kernel-pump-regression` skill**

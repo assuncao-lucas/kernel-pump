@@ -49,6 +49,7 @@ Solver support:
 
 - **CPLEX** (`solver=cpx`) is the reference backend, and the one all published experiments use. Pass `-DCPLEX_ROOT_DIR=...`.
 - **Gurobi** (`solver=grb`) is available but less exercised. Pass `-DGUROBI_HOME=...` (the full distribution, not the pip/conda `gurobipy` package, which ships no headers). Two things differ from CPLEX: a license file must be named explicitly with `grb.licenseFile=<path>`, so a user-level license is never picked up implicitly, and MIP presolve is not implemented (Gurobi's C API offers no crush/uncrush), so FP and KP run on the original model.
+- **MIPster** (`solver=mipster`), an open-source CBC fork, is available and is the default for `method=solver` when compiled in and the config sets no `solver=` (see [MIPster](#mipster-experimental) below). Like Gurobi, it has no MIP presolve.
 - **XPRESS**, **SCIP** and **PDLP** model classes exist and compile conditionally, but are not production-ready.
 
 Solver availability is detected at configure time, so omitting a `-D..._DIR` simply leaves that backend out.
