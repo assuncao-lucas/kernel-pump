@@ -64,11 +64,14 @@ find_package(ORTOOLS)
 # Find GUROBI library (optional; building and linking need no license)
 find_package(GUROBI)
 
+# Find MIPSTER library (optional; MIPSTER_HOME points at a release/install prefix)
+find_package(MIPSTER)
+
 # Find Threads
 find_package(Threads)
 
 # Define libkp
-add_library(libkp STATIC src/feaspump.cpp src/transformers.cpp src/ranking.cpp src/solution.cpp src/kernelpump.cpp)
+add_library(libkp STATIC src/feaspump.cpp src/feaspump_heuristic.cpp src/feasibility_heuristic.cpp src/submip_heuristic.cpp src/transformers.cpp src/ranking.cpp src/solution.cpp src/kernelpump.cpp)
 target_link_libraries(libkp PUBLIC Utils::Lib fmt::fmt Prop::Lib)
 add_library(Kp::Lib ALIAS libkp)
 
@@ -101,6 +104,17 @@ if (CPLEX_FOUND)
   target_compile_definitions(kp PUBLIC HAS_CPLEX=1)
   target_sources(libkp PRIVATE src/cpxmodel.cpp)
   target_link_libraries(libkp PUBLIC Cplex::Cplex)
+  # contract tests for the FeasibilityHeuristic interface (needs a real MIPModelI to drive KP)
+  add_executable(heuristic_interface_test tests/heuristic_interface_test.cpp)
+  # whole-archive, like kp: the heuristics register themselves from static initializers in libkp
+  if (APPLE)
+    target_link_libraries(heuristic_interface_test PRIVATE -Wl,-force_load Prop::Lib -Wl,-force_load Kp::Lib Utils::Lib fmt::fmt)
+  elseif (MSVC)
+    target_link_libraries(heuristic_interface_test PRIVATE Prop::Lib Kp::Lib Utils::Lib fmt::fmt)
+    target_link_options(heuristic_interface_test PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:Prop::Lib>" "/WHOLEARCHIVE:$<TARGET_FILE:Kp::Lib>")
+  else()
+    target_link_libraries(heuristic_interface_test PRIVATE -Wl,--whole-archive Prop::Lib Kp::Lib -Wl,--no-whole-archive Utils::Lib fmt::fmt)
+  endif()
 endif()
 
 if (XPRESS_FOUND)
@@ -135,6 +149,23 @@ if (GUROBI_FOUND)
   if (WIN32 AND GUROBI_RUNTIME_LIBRARY)
     # copy the DLL next to the executable so runs do not depend on PATH
     add_custom_command(TARGET kp POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different "${GUROBI_RUNTIME_LIBRARY}" "$<TARGET_FILE_DIR:kp>")
+  endif()
+endif()
+
+if (MIPSTER_FOUND)
+  target_compile_definitions(libkp PUBLIC HAS_MIPSTER=1)
+  target_compile_definitions(kp PUBLIC HAS_MIPSTER=1)
+  target_sources(libkp PRIVATE src/mipstermodel.cpp)
+  target_link_libraries(libkp PUBLIC Mipster::Mipster)
+  # interface tests on toy models, compared against CPLEX when it is available (see the test)
+  add_executable(mipstermodel_test tests/mipstermodel_test.cpp)
+  target_link_libraries(mipstermodel_test PRIVATE Kp::Lib)
+  if (WIN32 AND MIPSTER_RUNTIME_DIR)
+    # copy libmipster-0.dll and its MinGW runtime DLLs next to the executables so runs do not depend on PATH
+    file(GLOB MIPSTER_RUNTIME_DLLS "${MIPSTER_RUNTIME_DIR}/*.dll")
+    foreach (_target kp mipstermodel_test)
+      add_custom_command(TARGET ${_target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MIPSTER_RUNTIME_DLLS} "$<TARGET_FILE_DIR:${_target}>")
+    endforeach()
   endif()
 endif()
 

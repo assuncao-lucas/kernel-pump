@@ -64,6 +64,16 @@ enum class DblAttr
 	MIPDualBound
 };
 
+/* Map a ranged row from CPLEX's (rhs, rngval) encoding, where rngval may be negative, onto the
+ * encoding of row() and Constraint: rhs = upper end, rngval = width >= 0, i.e. [rhs-rngval, rhs]. */
+inline void normalizeRangedRow(double &rhs, double &rngval)
+{
+	if (rngval >= 0.0)
+		rhs += rngval; // [rhs, rhs+rngval]
+	else
+		rngval = -rngval; // [rhs+rngval, rhs]: rhs already is the upper end
+}
+
 /* Interface for a MIP model and solver */
 class MIPModelI
 {
@@ -263,6 +273,21 @@ public:
 			consoleLog("col {}: {}", xNames[i], dep_list);
 		}
 	}
+	/**
+	 * Was the last solve proven INFEASIBLE, as opposed to merely stopped by a limit with nothing
+	 * found? isInfeasibleOrTimeReached() deliberately conflates the two, which is right for the
+	 * callers that only ask "is there a usable solution?", but a heuristic driving sub-problems
+	 * needs to tell them apart: proven infeasible means the sub-problem can never succeed, while a
+	 * limit means it might with more budget.
+	 *
+	 * Exists so that no caller has to branch on status(), whose values are raw solver codes and
+	 * share neither values nor meanings between backends.
+	 *
+	 * Default false: a backend that cannot tell makes the caller treat the case as "limit reached",
+	 * which is the conservative direction (nothing is concluded from a guess). Overridden by the
+	 * production backends.
+	 */
+	virtual bool isProvenInfeasible() const { return false; }
 	virtual void findSetOfConflictingVariables(boost::dynamic_bitset<> inactive_binary_vars, std::vector<int> &conflicting_constraints, std::vector<int> &conflicting_vars, bool optimize_set, double time_limit) = 0;
 	virtual void col(int cidx, dominiqs::SparseVector &col, char &type, double &lb, double &ub, double &obj) const = 0;
 	virtual void cols(dominiqs::SparseMatrix &matrix) const = 0;
@@ -347,16 +372,11 @@ private:
 		for (int i = 0; i < end; ++i)
 		{
 			(*constraints)[i] = std::make_shared<Constraint>();
-			// CPLEX treats ranged rows considering the constraint satisfied
-			// if the linear expression is in the range [rhs, rhs+rngval].
-			// However, we interpret ranged rows differently, and the allowed
-			// range is [rhs-rngval,rhs] (in both cases, rngval >= 0).
-			// So we might have to update the rhs
+			// range() follows CPLEX: a ranged row allows [rhs, rhs+rngval] when rngval >= 0
+			// and [rhs+rngval, rhs] when rngval < 0 (CPLEX reads an MPS L row with RANGES that way).
+			// A Constraint instead allows [rhs-range, rhs] with range >= 0.
 			if (sense[i] == 'R')
-			{
-				DOMINIQS_ASSERT(rngval[i] >= 0.0);
-				(rhs[i]) += rngval[i];
-			}
+				normalizeRangedRow(rhs[i], rngval[i]);
 
 			// fill the actual Constraint objects with the previously filled structures.
 			auto &curr_constraint = *((*constraints)[i]);
