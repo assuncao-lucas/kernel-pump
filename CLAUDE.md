@@ -118,6 +118,14 @@ the embedded hash to be current.
 
 Any config key can be overridden inline: `./build/kp instance.mps -c config.cfg kp.maxBucketSize=20`.
 
+`seed=` (default 0) drives FP's random choices (rounding threshold, `FRAC` rank noise, perturbations/restarts)
+and, for every method, the solver's own random seed (`model->seed()` in `main.cpp`). Solver seeding was added
+after the article: runs from before it used the solver's default seed, so `method=solver` gave the same run
+for every seed, and FP/KP results for a given seed may differ from the published ones.
+
+`kp` exits with status 1 (and prints the error on stderr even in silent mode) when a run fails, e.g. when
+the `.sol` file cannot be written.
+
 `method=` (in the config or as an override) selects the code path in `src/main.cpp`: `solver` (plain
 CPLEX MIP solve), `kernelpump`, or **the name of any registered feasibility heuristic** to run it
 standalone over the whole problem — `feaspump` (the classical FP) is the only one for which that

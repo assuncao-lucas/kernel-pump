@@ -239,6 +239,9 @@ int main(int argc, char const *argv[])
 #endif //< SILENT_EXEC
 	if (!multiThreading)
 		model->intParam(IntParam::Threads, 1); // IntParam::Threads is solver-agnostic!
+	// Seed the solver too (every method), so that seed= varies the solver's own random choices and
+	// not only FP's. Solvers take a non-negative 32-bit int.
+	model->seed(static_cast<int>(seed % 2147483648ULL));
 	try
 	{
 		model->readModel(args.input[0]);
@@ -483,7 +486,10 @@ int main(int argc, char const *argv[])
 	}
 	catch (std::exception &e)
 	{
-		consoleError(e.what());
+		// consoleError is compiled out under SILENT_EXEC (the default): report on stderr and exit
+		// non-zero so that batch scripts can tell a failed run (e.g. no .sol written) from a good one.
+		std::cerr << "Error: " << e.what() << std::endl;
+		return 1;
 	}
 	return 0;
 }
