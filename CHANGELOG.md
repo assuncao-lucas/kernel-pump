@@ -9,7 +9,8 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
 > published numbers even with the same config and seed. To reproduce the article exactly, build a
 > commit up to and including `fc31aa97`. The regression golden set in
 > `.claude/skills/kernel-pump-regression/` was recorded before the solver was seeded, so it needs
-> re-recording before it can validate later changes.
+> re-recording before it can validate later changes. Re-record it with that skill's
+> `tools/rerecord.sh`, on a machine with the full CPLEX.
 
 ### Added
 
