@@ -137,6 +137,7 @@ public:
 	void updateModelVarBounds(std::optional<boost::dynamic_bitset<>> vars_entering_problem, std::optional<boost::dynamic_bitset<>> vars_leaving_problem) override;
 	void findSetOfConflictingVariables(boost::dynamic_bitset<> inactive_binary_vars, std::vector<int> &conflicting_constraints, std::vector<int> &conflicting_vars, bool optimize_set, double time_limit) override;
 	bool isInfeasibleOrTimeReached() override;
+	bool isProvenInfeasible() const override;
 	/* Access to the underlying CBC model (modifiable only while no MIP solve is pending) */
 	cbc::Cbc_Model *getModel() const { return model; }
 	static std::string version();

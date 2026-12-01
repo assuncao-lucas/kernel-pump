@@ -134,16 +134,8 @@ namespace
 
 		std::vector<char> t1(n), t2(n);
 		ms.ctypes(t1.data());
-		bool cpIsMip = true; // CPXgetctype fails (error 3003) on a problem of type LP
-		try
-		{
-			cp.ctypes(t2.data());
-		}
-		catch (const std::exception &)
-		{
-			cpIsMip = false;
-			std::fill(t2.begin(), t2.end(), 'C');
-		}
+		cp.ctypes(t2.data()); // 'C' everywhere for a problem of type LP
+		bool cpIsMip = cp.numIntegerAndBinaryCols() > 0;
 		check(t1 == t2, label + ": same column types");
 		check(sameVec(n, std::function<void(double *)>([&](double *v) { ms.lbs(v); }), std::function<void(double *)>([&](double *v) { cp.lbs(v); })), label + ": same lower bounds");
 		check(sameVec(n, std::function<void(double *)>([&](double *v) { ms.ubs(v); }), std::function<void(double *)>([&](double *v) { cp.ubs(v); })), label + ": same upper bounds");
@@ -197,6 +189,18 @@ namespace
 				same = a.sense == b.sense && approx(a.rhs, b.rhs) && approx(a.range, b.range) && a.row.size() == b.row.size();
 			}
 			check(same, label + ": same Constraint objects (sense, rhs, range, length)");
+			// row() uses the same encoding as Constraint (rhs = upper end of a ranged row) on both
+			bool sameRow = true;
+			for (int i = 0; i < m; ++i)
+			{
+				dominiqs::SparseVector v1, v2;
+				char rs1 = 0, rs2 = 0;
+				double rh1 = 0, rh2 = 0, rg1 = 0, rg2 = 0;
+				ms.row(i, v1, rs1, rh1, rg1);
+				cp.row(i, v2, rs2, rh2, rg2);
+				sameRow = sameRow && rs1 == rs2 && approx(rh1, rh2) && approx(rg1, rg2) && v1.size() == v2.size();
+			}
+			check(sameRow, label + ": same row() (sense, rhs, range, length)");
 		}
 
 		// LP relaxation
@@ -209,6 +213,7 @@ namespace
 		bool feas2 = lp2->isPrimalFeas();
 		check(lp1->isPrimalFeas() == feas2, label + ": LP primal feasibility agrees");
 		check(lp1->isInfeasibleOrTimeReached() == lp2->isInfeasibleOrTimeReached(), label + ": LP isInfeasibleOrTimeReached agrees");
+		check(lp1->isProvenInfeasible() == lp2->isProvenInfeasible(), label + ": LP isProvenInfeasible agrees");
 		if (feas2 && uniqueDuals)
 		{
 			check(approx(lp1->objval(), lp2->objval()), label + ": same LP objective (" + std::to_string(lp1->objval()) + " vs " + std::to_string(lp2->objval()) + ")");
@@ -223,6 +228,7 @@ namespace
 		ms.mipopt();
 		cp.mipopt();
 		check(ms.isInfeasibleOrTimeReached() == cp.isInfeasibleOrTimeReached(), label + ": MIP isInfeasibleOrTimeReached agrees");
+		check(ms.isProvenInfeasible() == cp.isProvenInfeasible(), label + ": MIP isProvenInfeasible agrees");
 		if (!cp.isInfeasibleOrTimeReached())
 			check(approx(ms.objval(), cp.objval(), 1e-5), label + ": same MIP optimum (" + std::to_string(ms.objval()) + " vs " + std::to_string(cp.objval()) + ")");
 	}
@@ -398,6 +404,18 @@ int main(int argc, char *argv[])
 		check(ok, "lpopt returns true (solve ran) on an infeasible LP");
 		check(inf.isInfeasibleOrTimeReached(), "isInfeasibleOrTimeReached() true");
 		check(!inf.isPrimalFeas(), "isPrimalFeas() false");
+		check(inf.isProvenInfeasible(), "isProvenInfeasible() true on an infeasible LP");
+
+		std::cout << "[proven infeasible vs limit on MIPs]\n";
+		MipsterModel infMip;
+		infMip.readModel(tinyPath);
+		int both[2] = {0, 1};
+		double two[2] = {1.0, 1.0};
+		infMip.addRow("cut", both, two, 2, 'G', 2.5); // x + y >= 2.5 with integer x + y <= 2 (from the MIP optimum)
+		infMip.mipopt();
+		check(infMip.isInfeasibleOrTimeReached(), "infeasible MIP: isInfeasibleOrTimeReached() true");
+		check(infMip.isProvenInfeasible(), "infeasible MIP: isProvenInfeasible() true");
+		check(!m.isProvenInfeasible(), "solved MIP: isProvenInfeasible() false");
 
 		std::cout << "[KP kernel repair: conflicting variables]\n";
 		MipsterModel cf;
