@@ -1,12 +1,38 @@
 # Kernel Pump and Feasibility Pump Collection
 
-At this moment, the code supports the Feasibility Pump (FP) versions [[1]](#1),[[2]](#2),[[3]](#3),[[4]](#4),[[5]](#5) and the improved method called Kernel Pump (KP).
+At this moment, the code supports the Feasibility Pump (FP) versions [[1]](#1),[[2]](#2),[[3]](#3),[[4]](#4),[[5]](#5) and the improved method called Kernel Pump (KP) [[6]](#6).
 This code was developed by adapting and extending the freely available [FeasPumpCollection](https://github.com/GioniMexi/FeasPumpCollection).
+
+## Publication
+
+This repository is the implementation accompanying the following open-access article, which
+describes the Kernel Pump method and reports the computational experiments reproducible with the
+scripts below:
+
+> L. Assunção, S. Urrutia, and A. C. Santos. **Kernel pump: Boosting the convergence of the
+> feasibility pump through a kernel search-based decomposition.** *Mathematical Programming
+> Computation*, 2026. [doi:10.1007/s12532-026-00333-2](https://doi.org/10.1007/s12532-026-00333-2)
+
+Published under a [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+
+If you use this code, please cite:
+
+```bibtex
+@article{AssuncaoUrrutiaSantos2026,
+  author  = {Assun{\c{c}}{\~a}o, Lucas and Urrutia, Sebasti{\'a}n and Santos, Andr{\'e}a Cynthia},
+  title   = {Kernel pump: Boosting the convergence of the feasibility pump through a kernel
+             search-based decomposition},
+  journal = {Mathematical Programming Computation},
+  year    = {2026},
+  doi     = {10.1007/s12532-026-00333-2}
+}
+```
 
 ## Code overview
 
-All the code is available at the folder [src](src), being the file [src/main.cpp](src/main.cpp) the starting point. The main KP and FP codes are in [src/kernelpump.cpp](src/kernelpump.cpp) and [src/feaspump.cpp](src/feaspump.cpp). Interfaces to the supported LP solvers are in [src/cpxmodel.cpp](src/cpxmodel.cpp), [src/xprsmodel.cpp](src/xprsmodel.cpp), [src/scipmodel.cpp](src/scipmodel.cpp), and [src/pdlpmodel.cpp](src/pdlpmodel.cpp).
-Transformers (objects responsible for rounding a solution) are in [src/transformers.cpp](src/transformers.cpp). Different strategies for sorting variables before rounding the FP are in [src/rankers.cpp](src/rankers.cpp).
+All the code is available at the folder [src](src), being the file [src/main.cpp](src/main.cpp) the starting point. The main KP and FP codes are in [src/kernelpump.cpp](src/kernelpump.cpp) and [src/feaspump.cpp](src/feaspump.cpp). Interfaces to the supported solvers are in [src/cpxmodel.cpp](src/cpxmodel.cpp), [src/grbmodel.cpp](src/grbmodel.cpp), [src/xprsmodel.cpp](src/xprsmodel.cpp), [src/scipmodel.cpp](src/scipmodel.cpp), and [src/pdlpmodel.cpp](src/pdlpmodel.cpp), all implementing the abstract `MIPModelI` interface in [include/kernelpump/mipmodel.h](include/kernelpump/mipmodel.h).
+The feasibility heuristic that KP drives at each step is also pluggable, behind `FeasibilityHeuristic` ([include/kernelpump/feasibility_heuristic.h](include/kernelpump/feasibility_heuristic.h)): the classical FP is one implementation, selected by default with `kp.heuristic=feaspump`.
+Transformers (objects responsible for rounding a solution) are in [src/transformers.cpp](src/transformers.cpp). Different strategies for sorting variables before rounding the FP are in [src/ranking.cpp](src/ranking.cpp).
 
 ## Compilation instructions
 
@@ -19,7 +45,14 @@ This project uses CMake. For compiling, perform the following steps on the root 
 - IF YOU NEED TO RUN IN **VERBOSE MODE**, comment line 'add_definitions(-DSILENT_EXEC)' in the main [CMAKELists.txt](CMakeLists.txt) file **BEFORE** executing 'make -j12'.
 - cd ..
 
-For now, only the CPLEX interface is ready for use.
+Solver support:
+
+- **CPLEX** (`solver=cpx`) is the reference backend, and the one all published experiments use. Pass `-DCPLEX_ROOT_DIR=...`.
+- **Gurobi** (`solver=grb`) is available but less exercised. Pass `-DGUROBI_HOME=...` (the full distribution, not the pip/conda `gurobipy` package, which ships no headers). Two things differ from CPLEX: a license file must be named explicitly with `grb.licenseFile=<path>`, so a user-level license is never picked up implicitly, and MIP presolve is not implemented (Gurobi's C API offers no crush/uncrush), so FP and KP run on the original model.
+- **MIPster** (`solver=mipster`), an open-source CBC fork, is available and is the default for `method=solver` when compiled in and the config sets no `solver=` (see [MIPster](#mipster-experimental) below). Like Gurobi, it has no MIP presolve.
+- **XPRESS**, **SCIP** and **PDLP** model classes exist and compile conditionally, but are not production-ready.
+
+Solver availability is detected at configure time, so omitting a `-D..._DIR` simply leaves that backend out.
 
 Dependencies: a C++17 compiler, CMake ≥ 3.10, Boost headers and zlib (on Debian/Ubuntu: `sudo apt install build-essential cmake libboost-dev zlib1g-dev`).
 
@@ -41,6 +74,14 @@ If `GUROBI_HOME` is set (or `-DGUROBI_HOME=...` is passed), CMake also builds th
 ./kp instance.mps -c settings/all/config16.cfg solver=grb grb.licenseFile=/path/to/gurobi.lic
 ```
 Without `grb.licenseFile` the run stops before starting Gurobi. MIP presolve is not yet supported with Gurobi, so FP/KP run on the original model.
+
+### MIPster (experimental)
+
+[MIPster](https://h-g-s.github.io/mipster/) is an open-source (EPL-2.0) fork of CBC, used through its C API. Point `MIPSTER_HOME` at an unpacked release (e.g. `mipster-windows-x86_64.zip`, or a Linux tarball/install prefix) and CMake builds the backend; on Windows the MinGW-built `libmipster-0.dll` and its runtime DLLs are copied next to `kp.exe`:
+```
+cmake --preset windows-release -DCPLEX_ROOT_DIR=... -DMIPSTER_HOME=C:/mipster-0.3.12
+```
+Select it with `solver=mipster`. When MIPster is compiled in, it is also the default solver for `method=solver` if the config does not set `solver=` (every config in `settings/all` sets `solver=cpx` explicitly, so their behaviour is unchanged). As with Gurobi, MIP presolve is not supported, so FP/KP run on the original model. `mipstermodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend.
 
 ### Results
 
@@ -132,7 +173,12 @@ Optimization,     4(1):77–86, 2007.
 M. Fischetti and D. Salvagnin. Feasibility pump 2.0. Mathematical Programming 
 Computation, 1(2-3):201–222, 2009
 
-<a id="">[5]</a> 
+<a id="5">[5]</a> 
 Berthold, T., Mexi, G., Salvagnin, D.: Using multiple reference vectors and objective
 scaling in the feasibility pump. EURO Journal on Computational Optimization
-11, 100066 
+11, 100066
+
+<a id="6">[6]</a> 
+L. Assunção, S. Urrutia, and A. C. Santos. Kernel pump: Boosting the convergence of the
+feasibility pump through a kernel search-based decomposition. Mathematical Programming
+Computation, 2026. doi:10.1007/s12532-026-00333-2 

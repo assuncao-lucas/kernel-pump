@@ -168,7 +168,25 @@ bool CPXModel::isInfeasibleOrTimeReached()
 	// consoleError("solve status: {}", solve_status);
 	if (solve_status == CPX_STAT_INFEASIBLE || solve_status == CPX_STAT_INForUNBD || solve_status == CPX_STAT_ABORT_DETTIME_LIM || solve_status == CPX_STAT_ABORT_TIME_LIM || solve_status == CPXMIP_TIME_LIM_INFEAS || solve_status == CPXMIP_DETTIME_LIM_INFEAS || solve_status == CPXMIP_INFEASIBLE || solve_status == CPXMIP_INForUNBD)
 		return true;
+	// A MIP solve that stopped for any other reason without an incumbent (node, memory or
+	// solution-pool limits, user abort, failure, ...) has nothing to return either: callers such
+	// as main.cpp read the solution when this returns false. LP solves are not affected.
+	if (CPXgetprobtype(env, lp) != CPXPROB_LP)
+	{
+		int primalFeas = 0;
+		if (CPXsolninfo(env, lp, nullptr, nullptr, &primalFeas, nullptr) != 0 || primalFeas == 0)
+			return true;
+	}
 	return false;
+}
+
+/* Proven infeasible, as opposed to stopped by a limit. Deliberately excludes every *_TIME_LIM_*
+ * and abort status that isInfeasibleOrTimeReached() folds in. */
+bool CPXModel::isProvenInfeasible() const
+{
+	auto solve_status = status();
+	return solve_status == CPX_STAT_INFEASIBLE || solve_status == CPX_STAT_INForUNBD ||
+		   solve_status == CPXMIP_INFEASIBLE || solve_status == CPXMIP_INForUNBD;
 }
 
 bool CPXModel::mipopt()
@@ -541,6 +559,13 @@ void CPXModel::ctypes(char *ctype, int first, int last) const
 		last = ncols() - 1;
 	DOMINIQS_ASSERT((last >= 0) && (last < ncols()));
 	DOMINIQS_ASSERT(first <= last);
+	// CPXgetctype fails (CPXERR_NOT_MIP) on a problem of type LP (e.g. after switchToLP(), or an
+	// input without integer variables): every column is continuous there.
+	if (CPXgetprobtype(env, lp) == CPXPROB_LP)
+	{
+		std::fill(ctype, ctype + (last - first + 1), 'C');
+		return;
+	}
 	CPX_CALL(CPXgetctype, env, lp, ctype, first, last);
 }
 
@@ -603,16 +628,10 @@ void CPXModel::row(int ridx, dominiqs::SparseVector &row, char &sense, double &r
 	CPX_CALL(CPXgetsense, env, lp, &sense, ridx, ridx);
 	// get rngval
 	CPX_CALL(CPXgetrngval, env, lp, &rngval, ridx, ridx);
-	// CPLEX treats ranged rows considering the constraint satisfied
-	// if the linear expression is in the range [rhs, rhs+rngval].
-	// However, we interpret ranged rows differently, and the allowed
-	// range is [rhs-rngval,rhs] (in both cases, rngval >= 0).
-	// So we might have to update the rhs
+	// CPLEX allows [rhs, rhs+rngval] for rngval >= 0 and [rhs+rngval, rhs] for rngval < 0;
+	// row() reports the interval as [rhs-rngval, rhs] with rngval >= 0.
 	if (sense == 'R')
-	{
-		DOMINIQS_ASSERT(rngval >= 0.0);
-		rhs += rngval;
-	}
+		normalizeRangedRow(rhs, rngval);
 }
 
 void CPXModel::rows(dominiqs::SparseMatrix &matrix) const

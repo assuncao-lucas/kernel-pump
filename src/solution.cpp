@@ -1,5 +1,6 @@
 #include <fstream>
 #include <iomanip>
+#include <stdexcept>
 #include "kernelpump/solution.h"
 
 void Solution::WriteToFile(std::string folder, std::string config_name, std::string instance_name, uint64_t seed) const
@@ -18,6 +19,8 @@ void Solution::WriteToFile(std::string folder, std::string config_name, std::str
 	// std::cout << path << std::endl;
 
 	file.open(path.c_str(), std::fstream::out);
+	if (!file.is_open())
+		throw std::runtime_error("Could not open solution file " + path + " for writing");
 
 	file << std::setprecision(6) << std::fixed;
 
@@ -48,4 +51,6 @@ void Solution::WriteToFile(std::string folder, std::string config_name, std::str
 	}
 
 	file.close();
+	if (file.fail())
+		throw std::runtime_error("Error while writing solution file " + path);
 }
