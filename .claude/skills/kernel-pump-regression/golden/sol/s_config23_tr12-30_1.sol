@@ -1,16 +1,16 @@
 STATUS: FOUND INTEGER FEASIBLE
-time building kernel and buckets (s): 0.023163
-total time (s): 0.037255
-# iterations: 6
-# buckets: 3
-last bucket visited: 0
-first bucket to iter pump: 0
-value: 278125.000000
-reopt value: 265936.000000
+time building kernel and buckets (s): 0.034093
+total time (s): 0.056453
+# iterations: 8
+# buckets: 4
+last bucket visited: 1
+first bucket to iter pump: 1
+value: 271100.000000
+reopt value: 266086.000000
 real integrality gap: 0.000000
 projection integrality gap: 0.000000
 num frac: 0
-num bin vars added: 265
-num bin vars with value 1: 95
-num bin vars initial kernel: 56
-num bin vars initial kernel refined: 265
+num bin vars added: 349
+num bin vars with value 1: 96
+num bin vars initial kernel: 55
+num bin vars initial kernel refined: 270

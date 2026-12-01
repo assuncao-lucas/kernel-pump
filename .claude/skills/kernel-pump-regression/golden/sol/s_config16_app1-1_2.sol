@@ -1,6 +1,6 @@
 STATUS: FOUND INTEGER FEASIBLE
-time building kernel and buckets (s): 0.011240
-total time (s): 0.085008
+time building kernel and buckets (s): 0.010590
+total time (s): 0.083569
 # iterations: 84
 # buckets: 5
 last bucket visited: 1

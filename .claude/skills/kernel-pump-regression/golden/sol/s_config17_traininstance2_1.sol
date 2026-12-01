@@ -1,6 +1,6 @@
 STATUS: FAILED TO FIND AN INTEGER FEASIBLE SOLUTION
-time building kernel and buckets (s): 0.021167
-total time (s): 33.900135
+time building kernel and buckets (s): 0.019605
+total time (s): 33.782721
 # iterations: 12000
 # buckets: 6
 last bucket visited: 6

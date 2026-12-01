@@ -1,12 +1,12 @@
 STATUS: FOUND INTEGER FEASIBLE
 time building kernel and buckets (s): 0.000000
-total time (s): 0.022721
-# iterations: 15
+total time (s): 0.024208
+# iterations: 14
 # buckets: 0
 last bucket visited: -1
 first bucket to iter pump: -1
-value: 1568898.000000
-reopt value: 1478179.000000
+value: 1509051.000000
+reopt value: 1478798.000000
 real integrality gap: 0.000000
 projection integrality gap: 0.000000
 num frac: 0

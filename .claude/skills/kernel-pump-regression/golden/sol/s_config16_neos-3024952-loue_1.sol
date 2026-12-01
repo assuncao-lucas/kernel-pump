@@ -1,15 +1,15 @@
-STATUS: FOUND INTEGER FEASIBLE
+STATUS: FAILED TO FIND AN INTEGER FEASIBLE SOLUTION
 time building kernel and buckets (s): 0.000001
-total time (s): 6.762041
-# iterations: 691
+total time (s): 19.371162
+# iterations: 2000
 # buckets: 0
 last bucket visited: 0
 first bucket to iter pump: 0
-value: 238788.000000
-reopt value: 238788.000000
-real integrality gap: 0.000000
-projection integrality gap: 0.000000
-num frac: 0
+value: 0.000000
+reopt value: 0.000000
+real integrality gap: 0.100000
+projection integrality gap: 0.100000
+num frac: 2
 num bin vars added: 0
 num bin vars with value 1: 0
 num bin vars initial kernel: 0
