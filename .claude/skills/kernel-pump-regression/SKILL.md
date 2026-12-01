@@ -12,6 +12,12 @@ and therefore every number in the article. This suite is the safety net for that
 It answers one question: **does a candidate `kp` binary still behave exactly like the recorded
 baseline?**
 
+> **The recorded set is currently stale.** It was recorded at `fc31aa97`, before the solver was
+> seeded from `seed=`. Seeding changes the solver's trajectory, so most cases now differ for a
+> reason that is not a regression. Re-record it with `tools/rerecord.sh` (see
+> [Re-recording](#re-recording-the-set)) before using `verify.sh` to judge a change. Then delete
+> this note.
+
 ## Running it
 
 ```bash
@@ -69,6 +75,7 @@ The two sharpest detectors, worth reading first in any failure:
 | `tools/probe.sh` | single-run probe reporting time, status, iterations, buckets — used to pick instances |
 | `tools/capture.sh` | capture a grid into a directory with a `MANIFEST` |
 | `tools/compare.sh` | diff two capture directories field by field |
+| `tools/rerecord.sh` | re-record the whole set from a new baseline binary, with a 3-run stability screen |
 
 ## How the set is built, and why it looks like this
 
@@ -138,6 +145,34 @@ Both failure modes have actually occurred here, so neither is hypothetical:
 The structural fix would be to compare a candidate against the baseline binary run side by side
 rather than against frozen files, which cannot go stale — at the cost of doubling the runtime.
 Frozen files plus `adjudicate.sh` is the compromise in place.
+
+## Re-recording the set
+
+Re-record when the baseline behaviour changes on purpose, for example when solver seeding was
+added. Do not re-record to make a failing `verify.sh` pass.
+
+```bash
+tools/rerecord.sh /path/to/kp /path/to/instances 3
+```
+
+Before running it, check these conditions:
+
+- The build machine has the **full CPLEX**, the same one `verify.sh` will run with. CPLEX
+  Community cannot record the set: about 11 of the 17 instances exceed its limit of 1000 variables and
+  1000 rows. A set recorded on one machine or toolchain is not a valid baseline on another,
+  because timing and the CPLEX version both shift trajectories.
+- The binary was built from a committed tree. The script refuses to run if `src/`, `include/`,
+  `extern/` or `settings/` have uncommitted changes.
+- The machine is idle and nothing compiles during the run, which takes about 90 minutes for 3 runs.
+
+What the script does:
+
+- It runs every case in `CASES.tsv` 3 times.
+- A case whose runs disagree moves to `EXCLUSIONS.tsv`.
+- It replaces `golden/sol/`, sets `BASELINE_COMMIT` to `HEAD`, copies the binary to
+  `bin/kp_baseline` for `adjudicate.sh`, and appends a section to `MANIFEST`.
+
+Review the result with `git diff --stat` and commit it.
 
 ## Related
 
