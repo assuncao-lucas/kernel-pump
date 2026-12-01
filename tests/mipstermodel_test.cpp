@@ -367,7 +367,13 @@ int main(int argc, char *argv[])
 		check(rv.size() == 2 && rs == 'L' && approx(rr, 0.5), "row(2) reads back x - z <= 0.5");
 		lp->addRow("rr", idx, val, 2, 'R', -1.0, 3.0);
 		lp->row(3, rv, rs, rr, rg);
-		check(rs == 'R' && approx(rr, -1.0) && approx(rg, 3.0), "ranged addRow reads back as [-1, 2]");
+		check(rs == 'R' && approx(rr, 2.0) && approx(rg, 3.0), "ranged addRow: row() reads back [-1, 2] as rhs 2 (upper end), range 3");
+		char rsR = 0;
+		double rhsR = 0, rngR = 0;
+		lp->sense(&rsR, 3, 3);
+		lp->rhs(&rhsR, 3, 3);
+		lp->range(&rngR, 3, 3);
+		check(rsR == 'R' && approx(rhsR, -1.0) && approx(rngR, 3.0), "ranged addRow: rhs()/range() read back [-1, 2] as rhs -1, range 3 (CPLEX encoding)");
 		lp->delRow(3);
 		lp->delRow(2);
 		lp->delCol(2);

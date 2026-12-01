@@ -788,6 +788,10 @@ void MipsterModel::row(int ridx, dominiqs::SparseVector &row, char &sense, doubl
 	DOMINIQS_ASSERT((ridx >= 0) && (ridx < nrows()));
 	getVector(true, ridx, row);
 	rowFromBounds(fromCbc(Cbc_getRowLower(model)[ridx]), fromCbc(Cbc_getRowUpper(model)[ridx]), sense, rhs, rngval);
+	// Unlike rhs()/range() (CPLEX encoding, rhs = lower end), row() reports a ranged row as
+	// [rhs-rngval, rhs], i.e. rhs = upper end, as CPXModel::row() does.
+	if (sense == 'R')
+		rhs += rngval;
 }
 
 void MipsterModel::rows(dominiqs::SparseMatrix &matrix) const
