@@ -407,6 +407,21 @@ bool MipsterModel::isInfeasibleOrTimeReached()
 	}
 }
 
+/* Proven infeasible, as opposed to stopped by a limit; see MIPModelI::isProvenInfeasible. */
+bool MipsterModel::isProvenInfeasible() const
+{
+	switch (lastSolve)
+	{
+	case LastSolve::LP:
+		return lastStatus == 2;
+	case LastSolve::MIP:
+		// CBC also reports "infeasible" when nothing beats a cutoff; no cutoff is ever set here.
+		return mipModel && mipSol.empty() && Cbc_isProvenInfeasible(mipModel);
+	default:
+		return false;
+	}
+}
+
 bool MipsterModel::mipopt()
 {
 	DOMINIQS_ASSERT(model);
