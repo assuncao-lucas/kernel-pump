@@ -80,3 +80,13 @@ usage
 location: .claude/skills/kernel-pump-regression/golden (inside the repo; the 34 MB
           baseline binary under bin/ is git-ignored and rebuildable from BASELINE_COMMIT)
 M1+M2 self-test: 199/199 identical against the adapter-only build (behaviour unchanged)
+
+Re-recorded 2026-12-01T18:56:57-03:00
+--------------------------------------------
+baseline commit : 86e8d8a8e96916405978e72c548e7f3340cee9a7
+baseline binary : bin/kp_baseline   sha256(16): 98a5f8c234ca6c25
+machine         : Linux 7.0.0-44-generic x86_64, 32 cpus
+screen          : 3 runs per case, all fields except the two wall-clock ones
+result          : 189 cases re-recorded, 0 moved to EXCLUSIONS.tsv
+This record supersedes the sol/ files described above; the sections above
+remain as the history of how the case list was chosen.

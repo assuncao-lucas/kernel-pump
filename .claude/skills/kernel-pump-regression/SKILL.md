@@ -12,12 +12,6 @@ and therefore every number in the article. This suite is the safety net for that
 It answers one question: **does a candidate `kp` binary still behave exactly like the recorded
 baseline?**
 
-> **The recorded set is currently stale.** It was recorded at `fc31aa97`, before the solver was
-> seeded from `seed=`. Seeding changes the solver's trajectory, so most cases now differ for a
-> reason that is not a regression. Re-record it with `tools/rerecord.sh` (see
-> [Re-recording](#re-recording-the-set)) before using `verify.sh` to judge a change. Then delete
-> this note.
-
 ## Running it
 
 ```bash
