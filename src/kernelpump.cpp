@@ -606,7 +606,7 @@ bool KernelPump::BuildKernelAndBuckets(double time_limit)
                                     result = cloned_model_lp->lpopt(feasibility_pump_.getReOptMethod(), false, true);
                                     cloned_model_lp->handleCtrlC(false);
 
-                                    if (cloned_model_lp->aborted()) // result == false means LP is infeasible!
+                                    if (cloned_model_lp->aborted()) // result == false means the solver call failed; an infeasible LP returns true and is caught by isPrimalFeas() below
                                     {
                                         consoleError("kpBuild failed");
                                         return false;
