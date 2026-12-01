@@ -947,7 +947,7 @@ namespace dominiqs
 		int barrierIt = model->intAttr(IntAttr::BarrierIterations);
 		int pdlpIt = model->intAttr(IntAttr::PDLPIterations);
 
-		if (!result || model->aborted()) // result == false means LP is infeasible!
+		if (!result || model->aborted()) // result == false means the solver call failed; an infeasible LP returns true and is caught by isPrimalFeas() below
 			return;
 
 		rootLpIter = std::max(simplexIt, barrierIt);

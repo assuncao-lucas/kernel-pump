@@ -266,6 +266,10 @@ for curr_instance in "${sorted_files[@]}"; do
         for seed in "${seeds[@]}"; do
             echo "- seed: $seed"
             ./kp $curr_instance_path --config $config_path seed=$seed solutionFolder=$absolute_solutions_dir timeLimit=$time_limit
+            kp_status=$?
+            if [ $kp_status -ne 0 ]; then
+                echo "WARNING: kp exited with status $kp_status for $curr_instance / $config_name / seed $seed (see the error above)"
+            fi
             # Print absolute path of solution file
             sol_file="${absolute_solutions_dir}/s_${config_base}_${instance_base}_${seed}.sol"
 

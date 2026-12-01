@@ -50,15 +50,28 @@ std::string getCwd()
 	}
 }
 
+// All path handling below splits on '/'. Windows accepts '/' too, so turn its native '\'
+// separators into '/' (otherwise e.g. getBasename() of "C:\dir\inst.mps" is the whole string).
+static void normalizeSeparators(std::string& path)
+{
+#ifdef _WIN32
+	std::replace(path.begin(), path.end(), '\\', '/');
+#else
+	(void)path;
+#endif
+}
+
 void Path::read(const char* path)
 {
 	data = std::string(path);
+	normalizeSeparators(data);
 	cleanPath(data);
 }
 
 void Path::read(const std::string& path)
 {
 	data = path;
+	normalizeSeparators(data);
 	cleanPath(data);
 }
 
