@@ -137,7 +137,7 @@ case-insensitive. The remaining registered heuristic, `submip`, is for
 in `settings/settings_list.txt`. `fp.*` keys configure `FeasibilityPump`, `kp.*` keys configure `KernelPump`,
 `fj.*` keys configure `FeasibilityJumpHeuristic`;
 see any file under `settings/all` for the full key set. `TESTSET.md` documents what each numbered config
-(config1…config37) varies (configs 26–37 are the non-article `submip`/`fj` experiments and are not in
+(config1…config40) varies (configs 26–40 are the non-article `submip`/`fj` experiments and are not in
 `settings_list.txt`), and the README maps the article's FP*/FP-/FP+/KP*/KP-/KP+ naming onto specific
 config numbers.
 

@@ -42,3 +42,8 @@ build/
 
 # auto generated version file
 version.h
+# Python bytecode
+__pycache__/
+
+# kp binaries frozen next to experiment results
+solutions/*/kp

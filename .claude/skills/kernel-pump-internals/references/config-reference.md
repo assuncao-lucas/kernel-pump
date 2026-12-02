@@ -253,8 +253,11 @@ None of these is in `settings/settings_list.txt`, so the paper's reproduction sc
 | `config35` | KP\*+FJ-imp | config31 | `fj.improve=1` |
 | `config36` | KP⁻+FJ-imp | config32 | `fj.improve=1` |
 | `config37` | KP⁺+FJ-imp | config33 | `fj.improve=1` |
+| `config38` | KP\*+FJ-cold | config31 | `kp.resetFPBasisAtNewPump=1`: no warm start, each bucket starts FJ from the default point |
+| `config39` | KP⁻+FJ-cold | config32 | `kp.resetFPBasisAtNewPump=1` |
+| `config40` | KP⁺+FJ-cold | config33 | `kp.resetFPBasisAtNewPump=1` |
 
-The FJ configs (29–37) are specified in `docs/spec-fj-heuristic.md` §4.4; the comparisons they
+The FJ configs (29–40) are specified in `docs/spec-fj-heuristic.md` §4.4; the comparisons they
 serve are in §5.1.
 
 `TESTSET.md` documents the remaining numbered configs (config2, 4–15, 22, 25), which cover

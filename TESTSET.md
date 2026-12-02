@@ -62,3 +62,6 @@ config34: FJ-restart, the RQ3 control. config29 with fj.timeSlices=N, N = FJ cal
 config35: KP*+FJ-imp. config31 with fj.improve=1.
 config36: KP-+FJ-imp. config32 with fj.improve=1.
 config37: KP++FJ-imp. config33 with fj.improve=1.
+config38: KP*+FJ-cold. config31 with kp.resetFPBasisAtNewPump=1: no warm start between buckets, every FJ call starts from the default point.
+config39: KP-+FJ-cold. config32 with kp.resetFPBasisAtNewPump=1.
+config40: KP++FJ-cold. config33 with kp.resetFPBasisAtNewPump=1.
