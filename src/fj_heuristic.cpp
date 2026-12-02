@@ -255,26 +255,43 @@ namespace dominiqs
 			}
 		}
 
-		SparseVector sv;
+		/* Read the matrix in bulk. Never call model.row(i) in a loop: CPLEX stores the matrix by
+		 * column, so each single-row CPXgetrows scans the whole matrix and m calls cost O(m * nnz),
+		 * which took close to an hour on R-STOP-DP instances before FJ made a single move. */
+		SparseMatrix mat;
+		std::vector<char> senses(m);
+		std::vector<double> rhss(m), rngs(m);
+		if (m > 0)
+		{
+			model.rows(mat);
+			model.sense(senses.data());
+			model.rhs(rhss.data());
+			model.range(rngs.data());
+		}
 		for (int i = 0; i < m; ++i)
 		{
-			char sense = 'N';
-			double rhs = 0.0, rng = 0.0;
-			model.row(i, sv, sense, rhs, rng);
+			const char sense = senses[i];
+			const double rng = rngs[i];
+			/* MIPModelI::row() convention, applied here by hand: for a range row the backend's
+			 * rhs/range give [rhs, rhs + rng] (CPLEX), and row() reports rhs + rng instead, so that
+			 * the expression lies in [rhs - rng, rhs] (src/cpxmodel.cpp, CPXModel::row). */
+			const double rhs = (sense == 'R') ? rhss[i] + rng : rhss[i];
+			const int beg = mat.matbeg[i];
+			const int end = (i + 1 < m) ? mat.matbeg[i + 1] : mat.nnz;
 
 			FjProblem::Row r;
-			r.idx.reserve(sv.size());
-			r.coef.reserve(sv.size());
-			for (int k = 0; k < (int)sv.size(); ++k)
+			r.idx.reserve(end - beg);
+			r.coef.reserve(end - beg);
+			for (int k = beg; k < end; ++k)
 			{
 				/* the header divides by every coefficient (JumpMove::updateValue) */
-				if (sv.coef()[k] == 0.0)
+				if (mat.matval[k] == 0.0)
 				{
 					++p.numZeroCoefsDropped;
 					continue;
 				}
-				r.idx.push_back(sv.idx()[k]);
-				r.coef.push_back(sv.coef()[k]);
+				r.idx.push_back(mat.matind[k]);
+				r.coef.push_back(mat.matval[k]);
 			}
 
 			switch (sense)

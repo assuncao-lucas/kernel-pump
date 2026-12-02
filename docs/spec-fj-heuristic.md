@@ -297,6 +297,9 @@ Each new file copies its base and changes only the lines listed. None of them go
 | `config35` | `config31` | `fj.improve=1` | **KP\*+FJ-imp** |
 | `config36` | `config32` | `fj.improve=1` | **KP⁻+FJ-imp** |
 | `config37` | `config33` | `fj.improve=1` | **KP⁺+FJ-imp** |
+| `config38` | `config31` | `kp.resetFPBasisAtNewPump=1` | **KP\*+FJ-cold**: no warm start between buckets (added after E0, §5.1) |
+| `config39` | `config32` | `kp.resetFPBasisAtNewPump=1` | **KP⁻+FJ-cold** (added after E1) |
+| `config40` | `config33` | `kp.resetFPBasisAtNewPump=1` | **KP⁺+FJ-cold** (added after E1) |
 
 ## 5. Experimental design
 
@@ -313,6 +316,7 @@ KP⁻, KP⁺ and CPLEX_feas are **re-run**, not copied from the paper.
 | KP⁻+FJ, KP⁺+FJ vs KP⁻, KP⁺ | 32, 33, 17, 21 | RQ1: does that hold for the objective extremes? |
 | each FJ method in both modes: first solution vs improving | 29/30, 31/35, 32/36, 33/37 | RQ2: how much does improvement mode gain, and what does it cost in success and time? Every table reports both modes |
 | KP\*+FJ vs FJ-restart vs FJ | 31, 34, 29 | RQ3: decomposition vs restarts vs neither |
+| KP\*+FJ vs KP\*+FJ-cold, and the same for KP⁻ and KP⁺ | 31/38, 32/39, 33/40 | does KP's warm start help FJ or trap it? Added after E0: on app1-1 (30 s, 3 seeds) KP\*+FJ visits every bucket and fails, spending ~27 s in the last one with the violation stuck near 1e-4, while the same run without the warm start solves it in bucket 4 in 2.4 s and FJ alone in 0.06 s |
 
 ### 5.2 Metrics
 
@@ -386,7 +390,7 @@ E2 is still needed to compare with the published KP results.
 | **F2** | KP role: warm-start projection, closest point and distance, restarts and time slices | `kp.heuristic=fj` runs end to end on ~5 instances |
 | **F3** | contract tests (§6.2) | all pass, alongside the existing 79 checks |
 | **F4** | regression suite | 189/189 unchanged; nothing on the default path changes |
-| **F5** | configs 29–37, `fj.timeSlices` support in `script_run_experiments.sh`, Wilcoxon script, docs (`TESTSET.md`, `CLAUDE.md`, the three skills) | E0 runs from the scripts |
+| **F5** | configs 29–40, `fj.timeSlices` support in `script_run_experiments.sh`, Wilcoxon script, docs (`TESTSET.md`, `CLAUDE.md`, the three skills) | E0 runs from the scripts |
 | **F6** | E0 smoke, then E1 pilot (§5.4) | first answers to RQ1–RQ3; `fj.*` defaults settled |
 | **F7** | E2 full protocol | results tables and statistical tests for the paper |
 | **F8** | Gurobi check on toy models | needs the academic licence; never the work licence |
@@ -432,7 +436,7 @@ F0–F7 run on a machine with a CPLEX licence.
 | 2 | `fj.improve` default | test and report both modes for every FJ method (configs 29–37) |
 | 3 | Violation in the `.sol` file | none; a run that does not converge reports violation = ∞ (§3.8) |
 | 4 | Shuffled-bucket control | follow-up, outside this work (§5.3) |
-| 5 | Config numbers | 29–37, as listed in §4.4 |
+| 5 | Config numbers | 29–40, as listed in §4.4 (38 added after E0, 39–40 after E1) |
 
 ### 6.5 Implementation notes: where the code departs from this text
 
@@ -445,4 +449,5 @@ F0–F7 run on a machine with a CPLEX licence.
 | restarts / slices seeds (§3.6) | new seed per run | `seed + 1000003·k`, `k` counting every FJ solver run of the heuristic instance, so seeds never repeat within a KP run | — |
 | `N` for config34 (§5.3) | FJ calls made by KP\*+FJ | `last bucket visited + 1 − first bucket to iter pump` from the config31 `.sol` (1 if FJ never ran): buckets before the first one that iterated were proven infeasible by presolve and never reached FJ | `.sol` has no per-call count; this is exact unless presolve proves a *later* bucket infeasible, which then over-counts by one per such bucket |
 | callback interval (§3.6, test 6) | shorten only if overshoot is too large | upstream's 500 000 kept; exposed as `fj.callbackEffort` (patch P3) | measured overshoot: ≤ 0.02 s on the 17 golden instances at 30 s, 0.0003 s in test 6 |
+| reading the rows (§3.3) | — | one bulk `rows()` + `sense()`/`rhs()`/`range()` call, never `row(i)` in a loop | CPLEX stores the matrix by column, so each single-row `CPXgetrows` scans all of it: m calls cost O(m·nnz). The first E1 launch lost up to 55 min per R-STOP-DP run to it before FJ made a move (`# iterations: 0`), outside every time check, and the same cost recurs per bucket under KP. That launch was discarded. Fixing it left every solved golden instance's move count unchanged |
 | row check (§3.7) | `isSolutionFeasible(x)` | also checks integrality and the caller's bounds at 1e-6 | a phantom point outside KP's pinned bounds would corrupt the run |

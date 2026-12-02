@@ -105,7 +105,7 @@ cost by shrinking each LP (fewer active binaries); FJ attacks it by removing the
 driven by an FJ-style inner heuristic is a natural experiment, and the `FeasibilityHeuristic`
 interface makes it a drop-in rather than a rewrite.
 
-**Now implemented** as the `fj` heuristic (`docs/spec-fj-heuristic.md`, configs 29–37), over the
+**Now implemented** as the `fj` heuristic (`docs/spec-fj-heuristic.md`, configs 29–40), over the
 paper's own C++ reference header vendored in `extern/feasibilityjump/` at upstream commit `93f1c2a`.
 Using FJ is not a novelty claim; **the claim to protect is the KP decomposition applied to FJ**.
 Deviations from the paper's setup that a write-up must state: single-threaded on **one** model (the

@@ -160,7 +160,7 @@ paper-comparable results while using one is not.
 | flat bucketing: `kp.buildBucketsByRelaxationLayers=0` with `kp.maxBucketSize` | not the published construction |
 | `kp.forceBucketVarsIntoKernel=0` (selective absorption) | not published; the paper's loop grows the kernel unconditionally |
 | `kp.heuristic`, `kp.kernelRepairLpMethod` | added after publication; defaults reproduce published behaviour exactly |
-| `method=fj`, `kp.heuristic=fj`, `kp.heuristic=submip` (configs 26–37) | not published; new experiments, none in `settings_list.txt` |
+| `method=fj`, `kp.heuristic=fj`, `kp.heuristic=submip` (configs 26–40) | not published; new experiments, none in `settings_list.txt` |
 | FP stage-3 variants, analytic-centre FP, exponential/logistic distance objectives, WalkSAT perturbation | inherited from prior work, disabled in every paper config |
 
 ## Checklist before specifying a change

@@ -52,7 +52,7 @@ The two sharpest detectors, worth reading first in any failure:
 - **`last bucket visited`** catches any change in the kernel-absorption branches.
 
 **What it does not cover:** every golden case runs `feaspump` (directly or inside KP) or
-`method=solver`. No case uses `kp.heuristic=submip` or the `fj` heuristic (configs 26–37), so this
+`method=solver`. No case uses `kp.heuristic=submip` or the `fj` heuristic (configs 26–40), so this
 suite only proves that adding them left the published paths untouched. Their own behaviour is
 checked by `tests/heuristic_interface_test.cpp` (the `submip:` and `fj …` sections). `fj` runs are
 wall-clock bound like KP, and its time-capped results are not reproducible either; only runs capped
