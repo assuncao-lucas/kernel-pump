@@ -57,8 +57,9 @@ throws, and the error message lists the registered heuristics):
 - **`kernelpump`** — `KernelPump`, which drives a feasibility heuristic repeatedly over a growing
   kernel (which heuristic: `kp.heuristic`, default `feaspump`).
 - **any registered feasibility-heuristic name** — run that heuristic standalone over the whole
-  problem. In practice `method=feaspump`, meaning one `FeasibilityPump` over the whole problem
-  exactly as before; a heuristic may refuse this role via `validateConfig()`, as `submip` does.
+  problem: `method=feaspump` (one `FeasibilityPump` over the whole problem, exactly as before) or
+  `method=fj` (Feasibility Jump). A heuristic may refuse this role via `validateConfig()`, as
+  `submip` does.
 
 `main.cpp` holds no reference to any concrete heuristic: it resolves the name through
 `resolveHeuristicName()` against `HeuristicsFactory`. Registering a new heuristic therefore makes it
@@ -262,6 +263,29 @@ its `# iterations` in the `.sol` file is **branch-and-bound nodes**, and it has 
 across buckets** (each invocation gets a fresh `submip.nodeLimit`, unlike `fp.iterLimit`). It also
 requires `kp.forceBucketVarsIntoKernel=1`, because it reports no closest-to-feasible point of its
 own. See `docs/spec-submip-heuristic.md` and the `submip.*` keys in `references/config-reference.md`.
+
+The third is `FeasibilityJumpHeuristic` (`fj`, `src/fj_heuristic.cpp`), an adapter over the vendored
+reference header `extern/feasibilityjump/feasibilityjump.hh` (Luteberget & Sartor, MPC 2023): LP-free
+weighted local search, no fractional point ever. It serves **both roles** (`method=fj` and
+`kp.heuristic=fj`). What a reader who knows FP will get wrong:
+
+- its **closest "distance" is a constraint violation of an integral point**, not a distance to
+  integrality, so `projection integrality gap` / `real integrality gap` in an `fj` `.sol` are not
+  meaningful, and `# iterations` means FJ **moves**;
+- FJ has no clock: wall time, Ctrl-C and stagnation are checked in a callback every
+  `fj.callbackEffort` effort units (overshoot ≈ 0.02 s at the default);
+- the objective does **nothing until the first feasible point** (`fj.improve=0` stops there), so
+  KP⁻/KP⁺ under `fj` differ only through the kernel-building LP;
+- the warm start KP hands over is mapped with `presolveSolution()` and then **projected onto the
+  current bounds** (clipped, integers rounded), because the bounds change between buckets;
+- it never presolves differently from FP: `mipPresolve` exactly as `FeasibilityPump::init`.
+- infinite bounds are passed to FJ as ±1e20, never ±∞ — the header's jump-value sweep starts at
+  `lb` and computes `inf − inf = NaN` otherwise.
+
+The header declares global unscoped names (`Constraint` among them, which collides with
+`dominiqs::Constraint`), so `src/fj_heuristic.cpp` includes it inside `namespace fj` and **no other
+file may include it**. The three local patches to it are listed in `extern/feasibilityjump/README.md`.
+Spec: `docs/spec-fj-heuristic.md`; the `fj.*` keys are in `references/config-reference.md`.
 
 Three things that bite:
 

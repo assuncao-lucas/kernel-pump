@@ -140,7 +140,7 @@ exists because success rate alone is misleading.
 | better rounding via constraint propagation | FP 2.0 (Fischetti & Salvagnin, MPC 2009) — and it is what `propround` already is |
 | integer line search inside the rounding step | Boosting FP (Boland et al., MPC 2014) |
 | multiple reference vectors, objective scaling, mRENS bound tightening | Mexi, Berthold & Salvagnin (EJCO 2023) — **and partly implemented-but-disabled here** as `fp.numIntegersObj`, `fp.numFracsObj`, harmonic/exponential-decay weights |
-| LP-free guided local search over a Lagrangian relaxation | Feasibility Jump (Luteberget & Sartor, MPC 2023) |
+| LP-free guided local search over a Lagrangian relaxation | Feasibility Jump (Luteberget & Sartor, MPC 2023) — implemented here as `fj`; the open claim is the KP decomposition *applied to* FJ (`docs/spec-fj-heuristic.md`) |
 | fix-propagate-**repair** diving, WalkSAT-style repair, portfolio of strategies | Salvagnin, Roberti & Fischetti (MPC 2024) — note `fp.walksatPerturbe` already exists here, disabled |
 | kernel search as a MIP matheuristic | Guastaroba/Speranza line; `papers/A kernel search heuristic for a fair facility location problem.pdf` |
 | **kernel-search decomposition inside FP** | **this paper** — the contribution to protect |
@@ -160,6 +160,7 @@ paper-comparable results while using one is not.
 | flat bucketing: `kp.buildBucketsByRelaxationLayers=0` with `kp.maxBucketSize` | not the published construction |
 | `kp.forceBucketVarsIntoKernel=0` (selective absorption) | not published; the paper's loop grows the kernel unconditionally |
 | `kp.heuristic`, `kp.kernelRepairLpMethod` | added after publication; defaults reproduce published behaviour exactly |
+| `method=fj`, `kp.heuristic=fj`, `kp.heuristic=submip` (configs 26–40) | not published; new experiments, none in `settings_list.txt` |
 | FP stage-3 variants, analytic-centre FP, exponential/logistic distance objectives, WalkSAT perturbation | inherited from prior work, disabled in every paper config |
 
 ## Checklist before specifying a change
