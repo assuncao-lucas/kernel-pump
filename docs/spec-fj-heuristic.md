@@ -1,9 +1,12 @@
 # Spec: Feasibility Jump (`fj`) as a feasibility heuristic, standalone and inside the Kernel Pump
 
-**Status:** F0–F5 implemented (2026-11-23); F6–F8 (pilot, full protocol, Gurobi check) not run yet.
+**Status:** F0–F5 implemented (2026-11-23). F6 pilot run (2026-11-24): E0 smoke, E1 at 300 s with
+seed 1, plus the FJ-imp, KP⁻/KP⁺ warm/cold and FP\* add-ons; results and tests in
+`solutions/fj_pilot_300s/NOTES.md`. The `fj.*` defaults were not re-tuned. F7–F8 (full protocol,
+Gurobi check) not run yet.
 The open questions were settled on 2026-11-23 (§6.4). Where the implementation departs from this
 text, §6.5 says so.
-**Branch:** `feasibility-jump`, created from `origin/generic_interface` @ `4c881bae`
+**Branch:** `feasibility-jump`, created from `origin/generic_interface` @ `4c881bae`; rebased onto `main` @ `18afbe07` on 2026-12-01
 **Scope:** `extern/feasibilityjump/`, `include/kernelpump/`, `src/`, `tests/`, `settings/`, `results/`, the scripts and docs
 **Prerequisite:** the `FeasibilityHeuristic` interface (`docs/spec-heuristic-interface.md`, landed)
 
