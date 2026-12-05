@@ -29,6 +29,9 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
   - CMake finds it through `MIPSTER_HOME` (`cmake/modules/FindMIPSTER.cmake`), or through
     pkg-config on Linux, and defines `HAS_MIPSTER`.
   - On Windows, `libmipster-0.dll` and its runtime DLLs are copied next to `kp.exe`.
+  - The Linux release tarball bundles an older GCC runtime next to `libmipster.so`. CMake links it
+    through a directory of symlinks that leaves out `libstdc++` and `libgcc_s`, so `kp` keeps the
+    system's copies (linking the release directory directly made `kp` fail to start).
   - FP and KP use it for LP solves, warm-started from the previous basis.
   - When it is compiled in, it is the default solver for `method=solver`, but only if the config
     sets no `solver=`. Every config in `settings/all` sets `solver=cpx`, so none of them changes.
