@@ -47,6 +47,9 @@
 #ifdef HAS_MIPSTER
 #include "kernelpump/mipstermodel.h"
 #endif
+#ifdef HAS_HIGHS
+#include "kernelpump/highsmodel.h"
+#endif
 #include <fmt/format.h>
 
 // macro type savers
@@ -223,6 +226,17 @@ int main(int argc, char const *argv[])
 	}
 #else
 	if (solver == "mipster")
+		throw std::runtime_error(fmt::format("Did not compile support for solver {}", solver));
+#endif
+
+#ifdef HAS_HIGHS
+	if (solver == "highs")
+	{
+		model = MIPModelPtr(new HiGHSModel());
+		consoleInfo("HiGHS {}", HiGHSModel::version());
+	}
+#else
+	if (solver == "highs")
 		throw std::runtime_error(fmt::format("Did not compile support for solver {}", solver));
 #endif
 
