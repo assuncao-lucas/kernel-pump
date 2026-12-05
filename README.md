@@ -90,7 +90,15 @@ Select it with `solver=mipster`. When MIPster is compiled in, it is also the def
 ```
 cmake --preset windows-release -DCPLEX_ROOT_DIR=... -DVCPKG_MANIFEST_FEATURES=highs
 ```
-On Linux, install HiGHS (it ships a CMake package) and pass `-DHIGHS_HOME=<install prefix>` if it is not in a default location. The build excludes HiGHS's optional HiPO interior-point solver, which would make the HiGHS license Apache 2.0. Select the backend with `solver=highs`. MIP presolve is not supported yet, so FP/KP run on the original model. HiGHS's default tolerances are kept (primal feasibility 1e-7, integrality 1e-6, ten times tighter than CPLEX's), and `IntParam::Emphasis=1` (`submip.feasEmphasis`, `mipFeasEmphasis`) raises `mip_heuristic_effort` from 0.05 to 0.3. `highsmodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend. Design: [docs/spec-highs-backend.md](docs/spec-highs-backend.md).
+On Linux, install HiGHS (it ships a CMake package) and pass `-DHIGHS_HOME=<install prefix>` if it is not in a default location. HiGHS 1.14 or later is required, and the version tested is 1.16.0, the one vcpkg builds on Windows. Distribution packages can be older (Ubuntu 26.04 ships 1.12), so build it from source:
+```bash
+git clone --depth 1 --branch v1.16.0 https://github.com/ERGO-Code/HiGHS.git
+cmake -S HiGHS -B HiGHS/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+  -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_TESTING=OFF -DHIPO=OFF -DCMAKE_INSTALL_PREFIX=$HOME/opt/highs-1.16.0
+cmake --build HiGHS/build -j12 && cmake --install HiGHS/build
+# then, in build/: cmake ... -DHIGHS_HOME=$HOME/opt/highs-1.16.0
+```
+The static library (`BUILD_SHARED_LIBS=OFF`) mirrors the Windows build and leaves no shared library to find at run time. The build excludes HiGHS's optional HiPO interior-point solver, which would make the HiGHS license Apache 2.0. Select the backend with `solver=highs`. MIP presolve is not supported yet, so FP/KP run on the original model. HiGHS's default tolerances are kept (primal feasibility 1e-7, integrality 1e-6, ten times tighter than CPLEX's), and `IntParam::Emphasis=1` (`submip.feasEmphasis`, `mipFeasEmphasis`) raises `mip_heuristic_effort` from 0.05 to 0.3. `highsmodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend. Design: [docs/spec-highs-backend.md](docs/spec-highs-backend.md).
 
 ### Results
 
