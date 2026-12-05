@@ -20,7 +20,8 @@ result tables/statistics for an accompanying research article.
 | Boost headers | **Header-only**, found with `find_package(Boost CONFIG)` in `extern/utils` and propagated via `Boost::headers`. Only `boost/dynamic_bitset.hpp` and `boost/iterator/iterator_facade.hpp` are used. |
 | zlib | Required by `extern/utils` (`ZLIB::ZLIB`). |
 | CPLEX | The reference solver backend. Pass `-DCPLEX_ROOT_DIR=...`. On Windows the lib format defaults to `x64_windows_msvc14/stat_mda` (dynamic CRT, `/MD`), which is why vcpkg uses the `x64-windows-static-md` triplet. |
-| MIPster (optional) | `solver=mipster` backend (`src/mipstermodel.cpp`), a CBC fork used **only through its C API** (`Cbc_C_Interface.h`), found via `MIPSTER_HOME` (`cmake/modules/FindMIPSTER.cmake`) → `HAS_MIPSTER`. The official Windows binaries are MinGW-built; MSVC links their GNU import library `lib/<avx2\|generic>/libmipster.dll.a` directly, and `libmipster-0.dll` plus its MinGW runtime DLLs are copied next to `kp.exe`. When compiled in, it is the **default solver for `method=solver`** if `solver=` is not given. The C header declares C enums named `DblParam`/`IntParam` that clash with `mipmodel.h`, so `mipstermodel.cpp` includes it inside `namespace cbc`. No MIP presolve (no crush/uncrush), same as Gurobi. Checked by `mipstermodel_test <scratch dir>`, which also diffs it against `CPXModel` when CPLEX is available. |
+| MIPster (optional) | `solver=mipster` backend (`src/mipstermodel.cpp`), a CBC fork used **only through its C API** (`Cbc_C_Interface.h`), found via `MIPSTER_HOME` (`cmake/modules/FindMIPSTER.cmake`) → `HAS_MIPSTER`. On Linux the release tarball (`mipster-linux-x86_64.tar.gz`; on the dev machine unpacked to `~/opt/mipster-0.3.12`) bundles a GCC 11 runtime next to `lib/<variant>/libmipster.so`, so CMake links through `build/mipster-libs/`, symlinks to everything there except `libstdc++`/`libgcc_s`: otherwise `kp`'s RUNPATH picks the old `libstdc++` and it fails with `GLIBCXX_3.4.30 not found`. The official Windows binaries are MinGW-built; MSVC links their GNU import library `lib/<avx2\|generic>/libmipster.dll.a` directly, and `libmipster-0.dll` plus its MinGW runtime DLLs are copied next to `kp.exe`. When compiled in, it is the **default solver for `method=solver`** if `solver=` is not given. The C header declares C enums named `DblParam`/`IntParam` that clash with `mipmodel.h`, so `mipstermodel.cpp` includes it inside `namespace cbc`. No MIP presolve (no crush/uncrush), same as Gurobi. Checked by `mipstermodel_test <scratch dir>`, which also diffs it against `CPXModel` when CPLEX is available. |
+| HiGHS (optional) | `solver=highs` backend (`src/highsmodel.cpp`, class `HiGHSModel`: HiGHS itself has a class `HighsModel`), used through the **C++ API**. Windows: optional vcpkg manifest feature `highs` (`-DVCPKG_MANIFEST_FEATURES=highs`, built without HiPO, so MIT); elsewhere `find_package(highs CONFIG)` hinted by `HIGHS_HOME` (`cmake/modules/FindHIGHS.cmake`) → `HAS_HIGHS`. Needs ≥ 1.14 (Ubuntu's package is 1.12): on the Linux dev machine it is a static 1.16.0 source build in `~/opt/highs-1.16.0` (README has the commands). `Highs.h` declares a global `enum class ObjSense` like `mipmodel.h`: `highsmodel.cpp` renames it with a `#define` around the include and calls `change/getObjectiveSense` through the C API. HiGHS's run clock **accumulates over a `Highs` object's lifetime** and `time_limit` is compared with it, so every solve sets `time_limit = getRunTime() + limit`. HiGHS drops its solution when the model changes, so `HiGHSModel` keeps a copy of each solve's result. No MIP presolve yet. Checked by `highsmodel_test <scratch dir>`. Design: `docs/spec-highs-backend.md`. |
 | Gurobi (optional) | `solver=grb` backend (`src/grbmodel.cpp`, C API only), found via `GUROBI_HOME` (`cmake/modules/FindGUROBI.cmake`) → `HAS_GUROBI`. Building/linking needs no license; the DLL is copied next to `kp.exe`. At run time `GRBModel` **refuses to start unless `grb.licenseFile=<path>` is given** (it then sets `GRB_LICENSE_FILE` for the process), so a user-level license is never picked up implicitly; `grb.requireLicenseFile=0` disables that guard. MIP presolve is not supported yet (no crush/uncrush in Gurobi's C API): `presolve()` reports no reductions and FP/KP run on the original model. |
 
 On Debian/Ubuntu: `sudo apt install libboost-dev zlib1g-dev cmake build-essential`.
@@ -78,13 +79,15 @@ mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release -S=.. \
   -DCPLEX_ROOT_DIR=/opt/ibm/ILOG/CPLEX_Studio2211/cplex \
   -DXPRESSDIR=/opt/fico/xpressmp87 \
-  -DSCIP_DIR=/opt/scip
+  -DSCIP_DIR=/opt/scip \
+  -DHIGHS_HOME=$HOME/opt/highs-1.16.0 \
+  -DMIPSTER_HOME=$HOME/opt/mipster-0.3.12
 make -j12
 cd ..
 ```
 
-**CPLEX (`solver=cpx`) is the reference backend** (all published experiments use it); Gurobi (`solver=grb`) and
-MIPster (`solver=mipster`) work but are less exercised and have no MIP presolve. XPRESS/SCIP/PDLP model classes exist
+**CPLEX (`solver=cpx`) is the reference backend** (all published experiments use it); Gurobi (`solver=grb`),
+MIPster (`solver=mipster`) and HiGHS (`solver=highs`) work but are less exercised and have no MIP presolve. XPRESS/SCIP/PDLP model classes exist
 (`src/xprsmodel.cpp`, `src/scipmodel.cpp`, `src/pdlpmodel.cpp`) and compile conditionally (`HAS_CPLEX`,
 `HAS_XPRESS`, `HAS_SCIP`, `HAS_ORTOOLS` feature macros set by CMake `find_package` results), but are not
 production-ready. Solver availability is auto-detected — omit a `-D..._DIR` if that solver isn't installed and
@@ -141,7 +144,7 @@ see any file under `settings/all` for the full key set. `TESTSET.md` documents w
 `settings_list.txt`), and the README maps the article's FP*/FP-/FP+/KP*/KP-/KP+ naming onto specific
 config numbers.
 
-There is no general unit test suite, but three standalone test executables exist, each built only when its
+There is no general unit test suite, but four standalone test executables exist, each built only when its
 dependency is found and run manually:
 
 - `heuristic_interface_test <scratch dir>` (`tests/heuristic_interface_test.cpp`, needs CPLEX) — contract
@@ -153,6 +156,8 @@ dependency is found and run manually:
 - `mipstermodel_test <scratch dir>` (`tests/mipstermodel_test.cpp`, needs MIPster) — `MipsterModel` on toy
   models, plus a field-by-field comparison with `CPXModel` (data, row encodings, LP and MIP results) when
   CPLEX is compiled in.
+- `highsmodel_test <scratch dir>` (`tests/highsmodel_test.cpp`, needs HiGHS) — the same checks for
+  `HiGHSModel`, plus the time limit over repeated solves, determinism and results kept after model changes.
 
 For *behavioural* regressions — a change that compiles and still finds solutions but has altered the
 search trajectory, and therefore the article's numbers — use the **`kernel-pump-regression` skill**

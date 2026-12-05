@@ -7,5 +7,16 @@
     "boost-dynamic-bitset",
     "boost-iterator",
     "zlib"
-  ]
+  ],
+  "features": {
+    "highs": {
+      "description": "HiGHS solver backend (solver=highs), without the HiPO extras (MIT license)",
+      "dependencies": [
+        {
+          "name": "highs",
+          "default-features": false
+        }
+      ]
+    }
+  }
 }

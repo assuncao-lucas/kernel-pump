@@ -67,11 +67,14 @@ find_package(GUROBI)
 # Find MIPSTER library (optional; MIPSTER_HOME points at a release/install prefix)
 find_package(MIPSTER)
 
+# Find HiGHS (optional; vcpkg manifest feature "highs", HIGHS_HOME, or a system install)
+find_package(HIGHS)
+
 # Find Threads
 find_package(Threads)
 
 # Define libkp
-add_library(libkp STATIC src/feaspump.cpp src/feaspump_heuristic.cpp src/feasibility_heuristic.cpp src/submip_heuristic.cpp src/fj_heuristic.cpp src/transformers.cpp src/ranking.cpp src/solution.cpp src/kernelpump.cpp)
+add_library(libkp STATIC src/feaspump.cpp src/feaspump_heuristic.cpp src/feasibility_heuristic.cpp src/submip_heuristic.cpp src/fj_heuristic.cpp src/feasopt_lp.cpp src/transformers.cpp src/ranking.cpp src/solution.cpp src/kernelpump.cpp)
 target_link_libraries(libkp PUBLIC Utils::Lib fmt::fmt Prop::Lib)
 add_library(Kp::Lib ALIAS libkp)
 
@@ -170,6 +173,16 @@ if (MIPSTER_FOUND)
       add_custom_command(TARGET ${_target} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different ${MIPSTER_RUNTIME_DLLS} "$<TARGET_FILE_DIR:${_target}>")
     endforeach()
   endif()
+endif()
+
+if (HIGHS_FOUND)
+  target_compile_definitions(libkp PUBLIC HAS_HIGHS=1)
+  target_compile_definitions(kp PUBLIC HAS_HIGHS=1)
+  target_sources(libkp PRIVATE src/highsmodel.cpp)
+  target_link_libraries(libkp PUBLIC Highs::Highs)
+  # interface tests on toy models, compared against CPLEX when it is available (see the test)
+  add_executable(highsmodel_test tests/highsmodel_test.cpp)
+  target_link_libraries(highsmodel_test PRIVATE Kp::Lib)
 endif()
 
 # Generate version.h
