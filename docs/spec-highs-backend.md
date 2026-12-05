@@ -244,7 +244,8 @@ Linux (2026-12-05), GCC 15.2, CPLEX 22.1.1 completo, HiGHS 1.16.0 compilado do f
 - `highsmodel_test`: 178/178, incluindo a comparação com `CPXModel`.
 - Fumaça: as mesmas 32 execuções do Windows (8 instâncias × config1/10/26/18, seed 0, 30 s) acham solução e passam na dupla checagem. Mais 68 execuções nas 17 instâncias do golden set (mesmas 4 configs, seed 1, 60 s), em que o KP de fato abre buckets: todas terminam sem erro, e toda solução encontrada passa na dupla checagem; 56 acham solução. As falhas antes do limite de tempo esgotam o mesmo orçamento de iterações que no CPLEX (2000 do FP, 500 com `submip`); enlight_hard (FP e KP) e neos-3024952-loue (KP+submip) falham também com `solver=cpx`.
 - Regressão: golden set regravado em 86e8d8a8 (o do `main`, commit 05e0c18e) e `verify.sh` com `solver=cpx`: 189/189 idênticos.
-- `mipstermodel_test` não roda nesta máquina (sem MIPster); a refatoração compartilhada foi conferida no Windows (166/166).
+- MIPster 0.3.12 (tarball Linux da release, em `~/opt/mipster-0.3.12`): `mipstermodel_test` 166/166, incluindo a comparação com `CPXModel`, e as 32 execuções da fumaça com `solver=mipster` acham solução e passam na dupla checagem. O tarball traz o runtime do GCC 11 ao lado de `libmipster.so`; linkar esse diretório punha o `libstdc++` antigo no RUNPATH do `kp`, que não iniciava (`GLIBCXX_3.4.30 not found`). `FindMIPSTER.cmake` agora linka por um diretório de symlinks sem `libstdc++`/`libgcc_s` (`build/mipster-libs`).
+- Branch rebaseado sobre o `main` (squash de #11 e #12, Feasibility Jump incluído): `heuristic_interface_test` 151/151, os três testes acima repetidos, e `verify.sh` com `solver=cpx` de novo 189/189 idênticos.
 
 ## Riscos
 

@@ -78,7 +78,7 @@ Without `grb.licenseFile` the run stops before starting Gurobi. MIP presolve is 
 
 ### MIPster (experimental)
 
-[MIPster](https://h-g-s.github.io/mipster/) is an open-source (EPL-2.0) fork of CBC, used through its C API. Point `MIPSTER_HOME` at an unpacked release (e.g. `mipster-windows-x86_64.zip`, or a Linux tarball/install prefix) and CMake builds the backend; on Windows the MinGW-built `libmipster-0.dll` and its runtime DLLs are copied next to `kp.exe`:
+[MIPster](https://h-g-s.github.io/mipster/) is an open-source (EPL-2.0) fork of CBC, used through its C API. Point `MIPSTER_HOME` at an unpacked release (e.g. `mipster-windows-x86_64.zip`, or a Linux tarball/install prefix) and CMake builds the backend; on Windows the MinGW-built `libmipster-0.dll` and its runtime DLLs are copied next to `kp.exe`. On Linux, unpack `mipster-linux-x86_64.tar.gz` (e.g. to `~/opt/mipster-0.3.12`, no root needed) and pass `-DMIPSTER_HOME` to it; the GCC runtime bundled in the tarball is left out of the link, so `kp` keeps the system's `libstdc++`:
 ```
 cmake --preset windows-release -DCPLEX_ROOT_DIR=... -DMIPSTER_HOME=C:/mipster-0.3.12
 ```
