@@ -1,6 +1,6 @@
 # Spec: backend HiGHS (`solver=highs`) para a Kernel Pump
 
-**Status:** M0–M3 implementados e testados no Windows/MSVC (ver "Estado da implementação"); falta o build no Linux/GCC e a regressão na máquina Linux
+**Status:** M0–M3 implementados e testados no Windows/MSVC e no Linux/GCC, regressão com `solver=cpx` sem diferenças (ver "Estado da implementação"); M4 fora desta release
 **Branch:** `feature/highs-interface`, criado a partir de `feature/mipster-interface`
 **Escopo:** `include/kernelpump/`, `src/`, `tests/`, `cmake/`, `vcpkg.json`, docs
 **Documento de origem:** https://claude.ai/artifact/8KjA2aHww9fpTMZuYHPc4m (este arquivo é a versão de trabalho)
@@ -238,7 +238,13 @@ M0–M3 implementados no branch `feature/highs-interface`, com HiGHS 1.16.0 via 
 - `highsmodel_test`: 178/178 verificações, incluindo a comparação campo a campo com `CPXModel` em seis modelos. `mipstermodel_test` continua 166/166 depois da refatoração compartilhada (`rowbounds.h`, `feasopt_lp.h`).
 - Fumaça ponta a ponta: 8 instâncias pequenas do MIPLIB 2017 (pk1, mas74, mas76, markshare_4_0, gen-ip054, gen-ip002, neos-3046615-murg, p200x1188c) × config1 (FP), config10 (KP), config26 (KP+submip), config18 (solver), com `solver=highs`, seed 0 e 30 s. As 32 execuções acharam solução e passaram na dupla checagem de viabilidade de `main.cpp`. Com FP, mas74, mas76 e gen-ip002 chegam ao mesmo valor que o CPLEX.
 
-Falta: compilar e rodar o `highsmodel_test` no Linux/GCC, e a suíte de regressão com `solver=cpx` na máquina Linux, para confirmar que nada mudou no CPLEX (depois de regravar o golden set).
+Linux (2026-12-05), GCC 15.2, CPLEX 22.1.1 completo, HiGHS 1.16.0 compilado do fonte (estático, sem HiPO, em `~/opt/highs-1.16.0`; o pacote do Ubuntu 26.04 é a 1.12, abaixo do mínimo):
+
+- Build sem warnings no código novo: com `-Wall -Wextra`, o único aviso no código novo era um `else` ambíguo em `HiGHSModel::readModel()` (lógica correta), corrigido com chaves.
+- `highsmodel_test`: 178/178, incluindo a comparação com `CPXModel`.
+- Fumaça: as mesmas 32 execuções do Windows (8 instâncias × config1/10/26/18, seed 0, 30 s) acham solução e passam na dupla checagem. Mais 68 execuções nas 17 instâncias do golden set (mesmas 4 configs, seed 1, 60 s), em que o KP de fato abre buckets: todas terminam sem erro, e toda solução encontrada passa na dupla checagem; 56 acham solução. As falhas antes do limite de tempo esgotam o mesmo orçamento de iterações que no CPLEX (2000 do FP, 500 com `submip`); enlight_hard (FP e KP) e neos-3024952-loue (KP+submip) falham também com `solver=cpx`.
+- Regressão: golden set regravado em 86e8d8a8 (o do `main`, commit 05e0c18e) e `verify.sh` com `solver=cpx`: 189/189 idênticos.
+- `mipstermodel_test` não roda nesta máquina (sem MIPster); a refatoração compartilhada foi conferida no Windows (166/166).
 
 ## Riscos
 

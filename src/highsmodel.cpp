@@ -262,10 +262,12 @@ void HiGHSModel::readModel(const std::string &filename)
 	types.assign(n, 'C');
 	if (!lp.integrality_.empty())
 		for (int j = 0; j < n; ++j)
+		{
 			if (lp.integrality_[j] == HighsVarType::kInteger)
 				types[j] = (lp.col_lower_[j] == 0.0 && lp.col_upper_[j] == 1.0) ? 'B' : 'I';
 			else if (lp.integrality_[j] != HighsVarType::kContinuous)
 				throw std::runtime_error(fmt::format("HiGHS: column {} of {} is semi-continuous or semi-integer, which is not supported", j, filename));
+		}
 }
 
 void HiGHSModel::writeModel(const std::string &filename, const std::string &format) const
