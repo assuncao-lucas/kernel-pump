@@ -1,13 +1,13 @@
 # Spec: backend HiGHS (`solver=highs`) para a Kernel Pump
 
-**Status:** spec aprovado em 2026-12-05; implementação em andamento (M0)
+**Status:** M0–M3 implementados e testados no Windows/MSVC (ver "Estado da implementação"); falta o build no Linux/GCC e a regressão na máquina Linux
 **Branch:** `feature/highs-interface`, criado a partir de `feature/mipster-interface`
 **Escopo:** `include/kernelpump/`, `src/`, `tests/`, `cmake/`, `vcpkg.json`, docs
 **Documento de origem:** https://claude.ai/artifact/8KjA2aHww9fpTMZuYHPc4m (este arquivo é a versão de trabalho)
 
 ## Objetivo e escopo
 
-Adicionar o HiGHS como quarto backend de produção, selecionado com `solver=highs`, através de uma classe `HighsModel` que implementa `MIPModelI` (`include/kernelpump/mipmodel.h`). FP, KP, `submip` e `method=solver` passam a rodar sobre o HiGHS sem nenhuma mudança em `feaspump.cpp`, `kernelpump.cpp` ou nos heurísticos.
+Adicionar o HiGHS como quarto backend de produção, selecionado com `solver=highs`, através de uma classe `HiGHSModel` (o HiGHS já tem uma classe `HighsModel`, daí a grafia) que implementa `MIPModelI` (`include/kernelpump/mipmodel.h`). FP, KP, `submip` e `method=solver` passam a rodar sobre o HiGHS sem nenhuma mudança em `feaspump.cpp`, `kernelpump.cpp` ou nos heurísticos.
 
 **Entra (v1):**
 
@@ -26,7 +26,7 @@ Adicionar o HiGHS como quarto backend de produção, selecionado com `solver=hig
 
 ## Contexto: o que a interface exige
 
-O `HighsModel` deve seguir o molde do `MipsterModel` (`src/mipstermodel.cpp`), que já resolveu os mesmos problemas para um solver open-source sem presolve: tipos de coluna espelhados, linhas em forma lower/upper, offset do objetivo rastreado na classe e FeasOpt reescrito como LP. As convenções de referência são sempre as do `CPXModel`, porque FP e KP foram escritos contra elas.
+O `HiGHSModel` deve seguir o molde do `MipsterModel` (`src/mipstermodel.cpp`), que já resolveu os mesmos problemas para um solver open-source sem presolve: tipos de coluna espelhados, linhas em forma lower/upper, offset do objetivo rastreado na classe e FeasOpt reescrito como LP. As convenções de referência são sempre as do `CPXModel`, porque FP e KP foram escritos contra elas.
 
 | Backend | API | Presolve MIP | FeasOpt | Situação |
 | --- | --- | --- | --- | --- |
@@ -48,7 +48,7 @@ Os pontos da interface que FP/KP realmente exercitam, e que portanto definem "fu
 
 ## Build e dependências
 
-O HiGHS entra como dependência opcional, detectada como as demais: encontrado → `HAS_HIGHS=1` e `src/highsmodel.cpp` compilado; ausente → `solver=highs` lança "Did not compile support for solver highs". Fixar a versão em **HiGHS 1.16.1** (release mais recente, 2 dez 2026; [releases](https://github.com/ERGO-Code/HiGHS/releases)), com mínimo aceito 1.14.
+O HiGHS entra como dependência opcional, detectada como as demais: encontrado → `HAS_HIGHS=1` e `src/highsmodel.cpp` compilado; ausente → `solver=highs` lança "Did not compile support for solver highs". Versão: **HiGHS 1.16.0**, a do *baseline* atual do vcpkg. A 1.16.1 (2 dez 2026; [releases](https://github.com/ERGO-Code/HiGHS/releases)) ainda não está nesse baseline, e atualizá-lo mudaria também boost e zlib. Mínimo aceito: 1.14.
 
 **Por que a API C++ e não a C.** Diferente do MIPster (binário MinGW, só a API C é segura), o HiGHS é compilado pelo mesmo toolchain do projeto (vcpkg no Windows, GCC no Linux), então não há problema de ABI. A API C++ expõe `presolve()`/`getPresolvedLp()`/`postsolve()`, `getLp()` e callbacks com menos código de cola. Se um dia for preciso linkar um binário pré-compilado de outro compilador, trocar para `highs_c_api.h` fica confinado a `highsmodel.cpp`.
 
@@ -60,30 +60,32 @@ O HiGHS entra como dependência opcional, detectada como as demais: encontrado �
 2. Linux: `find_package(highs CONFIG)` sobre um install do HiGHS (o pacote CMake do HiGHS exporta o alvo `highs::highs`), com `HIGHS_HOME` como dica (`-DHIGHS_HOME=/opt/highs`), seguindo o padrão de `MIPSTER_HOME`/`GUROBI_HOME`.
 3. `cmake/modules/FindHIGHS.cmake` só como fallback, para installs sem config CMake (procura `Highs.h` em `include/highs` e `libhighs`), criando o alvo importado `Highs::Highs`.
 
-No `CMakeLists.txt`, um bloco gêmeo do de `MIPSTER_FOUND`:
+No `CMakeLists.txt`, `find_package(HIGHS)` usa `cmake/modules/FindHIGHS.cmake`, que tenta primeiro o pacote CMake do próprio HiGHS (`highs::highs`) e só depois procura `Highs.h`/`libhighs`; nos dois casos expõe o alvo `Highs::Highs`. Um bloco gêmeo do de `MIPSTER_FOUND`:
 
 ```cmake
-find_package(highs CONFIG QUIET HINTS ${HIGHS_HOME})
-if (NOT highs_FOUND)
-  find_package(HIGHS)   # cmake/modules/FindHIGHS.cmake
-endif()
-if (highs_FOUND OR HIGHS_FOUND)
+find_package(HIGHS)   # cmake/modules/FindHIGHS.cmake
+# ...
+if (HIGHS_FOUND)
   target_compile_definitions(libkp PUBLIC HAS_HIGHS=1)
   target_compile_definitions(kp PUBLIC HAS_HIGHS=1)
   target_sources(libkp PRIVATE src/highsmodel.cpp)
-  target_link_libraries(libkp PUBLIC highs::highs)
+  target_link_libraries(libkp PUBLIC Highs::Highs)
   add_executable(highsmodel_test tests/highsmodel_test.cpp)
   target_link_libraries(highsmodel_test PRIVATE Kp::Lib)
 endif()
 ```
 
-Se o HiGHS for linkado como DLL no Windows, copiar `highs.dll` para o lado de `kp.exe` com um `POST_BUILD`, como já é feito para Gurobi e MIPster. Preferir a lib estática do vcpkg, que dispensa isso.
+No Windows o vcpkg entrega a lib estática (`highs.lib`, triplet `x64-windows-static-md`), então não há DLL para copiar.
 
 O subprojeto `results/` não precisa de mudança: ele só lê arquivos `.sol`.
 
 ## Mapeamento de MIPModelI para a API do HiGHS
 
-`HighsModel` detém um objeto `Highs` (por `std::unique_ptr`) e um pequeno estado espelhado: tipos de coluna (`'C'`, `'I'`, `'B'`), qual foi o último solve (`None`, `LP`, `MIP`) e os parâmetros da interface. Os nomes de métodos abaixo são os da API C++ do HiGHS; o M0 confirma cada assinatura contra o `Highs.h` da versão fixada, porque a página de referência da classe `Highs` não estava acessível ao escrever este spec.
+`HiGHSModel` detém um objeto `Highs` (por `std::unique_ptr`) e um pequeno estado espelhado: tipos de coluna (`'C'`, `'I'`, `'B'`), qual foi o último solve (`None`, `LP`, `MIP`) e os parâmetros da interface. Os nomes de métodos abaixo são os da API C++ do HiGHS, conferidos no `Highs.h` da 1.16.0.
+
+**Conflito de nomes.** O `Highs.h` declara um `enum class ObjSense` global, igual ao de `mipmodel.h`. Como o HiGHS é C++, não dá para incluí-lo dentro de um namespace (os nomes mangled mudariam). `highsmodel.cpp` renomeia o enum do HiGHS com um `#define ObjSense HighsObjSense` em volta do include, e as duas únicas funções não-inline que recebem esse enum (`changeObjectiveSense`/`getObjectiveSense`) são chamadas pela API C (`Highs_changeObjectiveSense`/`Highs_getObjectiveSense`), que não tem nomes mangled.
+
+**Resultado do último solve.** O HiGHS invalida a solução a cada mudança no modelo, mas FP e KP leem a última solução depois de mudar custos e limites. `HiGHSModel` copia o resultado de cada `run()` (status, ponto, custos reduzidos, contadores) e todas as consultas leem essa cópia; só mudanças estruturais (linhas/colunas) a descartam.
 
 ### Dados do modelo
 
@@ -101,7 +103,7 @@ O subprojeto `results/` não precisa de mudança: ele só lê arquivos `.sol`.
 | `row`, `rows`, `col`, `cols` | `getRows`/`getCols` (ou `getLp().a_matrix_`) | `rows()` precisa de CSR: pedir por linha ou transpor uma vez. `row()` devolve `rhs` = extremo superior. |
 | `colNames`, `rowNames` | `getLp().col_names_`, `row_names_` | Vetor vazio quando o arquivo não tem nomes: gerar `C<j>`/`R<i>`. |
 | `addEmptyCol`, `addCol` | `addCol` + `changeColIntegrality` + `passColName` | |
-| `addRow` | `addRow(lower, upper, cnt, idx, val)` + `passRowName` | Sentido → limites: `L` (−inf, rhs), `G` (rhs, +inf), `E` (rhs, rhs), `R` [rhs−rngval, rhs] (convenção de `row()`). |
+| `addRow` | `addRow(lower, upper, cnt, idx, val)` + `passRowName` | Sentido → limites com `boundsFromRow()` (`rowbounds.h`): `L` (−inf, rhs), `G` (rhs, +inf), `E` (rhs, rhs), `R` com a semântica do `CPXaddrows`: [rhs, rhs+rngval] se rngval ≥ 0, senão [rhs+rngval, rhs]. |
 | `delRow(s)`, `delCol(s)` | `deleteRows(from, to)`, `deleteCols(from, to)` | Apagar também a faixa de `types`. |
 | `lb`, `ub`, `lbs`, `ubs`, `fixCol` | `changeColBounds` / `changeColsBounds(set)` | As versões em lote viram uma única chamada. |
 | `objcoef(s)` | `changeColCost` / `changeColsCost(set)` | O FP muda o objetivo inteiro a cada iteração: usar sempre o lote. |
@@ -114,18 +116,18 @@ O subprojeto `results/` não precisa de mudança: ele só lê arquivos `.sol`.
 | `lpopt('S')` | `solver=choose` | |
 | `lpopt('D')` / `lpopt('P')` | `solver=simplex`, `simplex_strategy=1` / `4` | Dual serial e primal. |
 | `lpopt('B')` / `lpopt('A')` | `solver=ipm`, `run_crossover=on` / `off` | `'A'` é a contrapartida de `CPX_NONBASIC_SOLN`. |
-| `lpopt` (comum) | `run()` | Nunca lança em LP inviável; retorna `false` só se `run()` devolver `HighsStatus::kError`. Se ainda houver integralidade no modelo, resolver a relaxação (opção `solve_relaxation`, a confirmar no M0; senão, assert de que `switchToLP()` foi chamado). |
+| `lpopt` (comum) | `run()` | Nunca lança em LP inviável; retorna `false` só se `run()` devolver `HighsStatus::kError`. Com `solve_relaxation=true`, resolve a relaxação mesmo que ainda haja integralidade no modelo. |
 | warm start | automático | O `Highs` mantém a base entre `run()` quando só custos e limites mudam, que é o padrão do FP. `decrease_tol` e `initial` são ignorados, como no CPLEX. |
-| `mipopt` | `run()` com integralidade presente | Ao contrário do CBC, o HiGHS aceita modificações depois de um solve MIP: não é preciso resolver um clone. Com `timeLimit ≤ 0`, não chamar `run()` e reportar "limite". |
-| `switchToLP` | `changeColsIntegrality` → `kContinuous` | O espelho `types` não muda. |
+| `mipopt` | `run()` com `solve_relaxation=false` | Ao contrário do CBC, o HiGHS aceita modificações depois de um solve MIP: não é preciso resolver um clone. Com `timeLimit ≤ 0`, não chama `run()` e reporta `kTimeLimit` sem solução. |
+| `switchToLP` | `changeColsIntegrality` → `kContinuous` | O espelho `types` também vira `'C'`, como faz a troca de tipo de problema no CPLEX (e o `MipsterModel`). |
 | `switchToMIP` | no-op | Igual ao `CPXModel`; o `feaspump.cpp` depende disso. |
-| `objval` | `getInfo().objective_function_value` | Já inclui o offset. |
-| `sol` | `getSolution().col_value` | Lançar se não houver solução válida. |
-| `reduced_costs` | `getSolution().col_dual` | Só após LP. Normalizar o sinal para a convenção do CPLEX também em problemas de maximização (o teste compara com `CPXModel`). |
+| `objval` | c'x + offset, com o ponto guardado e o objetivo atual | Segue mudanças de objetivo e de offset feitas depois do solve, como no `MipsterModel` (o FP zera o offset depois do solve). |
+| `sol` | cópia de `getSolution().col_value` | Lança se o último solve não deixou ponto. |
+| `reduced_costs` | cópia de `getSolution().col_dual` | Só após LP. Mesmo sinal do CPLEX também em maximização, sem ajuste (confirmado pela comparação com `CPXModel`). |
 | `isPrimalFeas` | `getInfo().primal_solution_status == kSolutionStatusFeasible` | MIP: existe solução incumbente. |
 | `status` | `int(getModelStatus())` | Código cru, usado só em log. |
-| `isInfeasibleOrTimeReached` | `kInfeasible`, `kUnboundedOrInfeasible`, `kTimeLimit`, `kIterationLimit`, `kInterrupt`, ou MIP sem solução | Mesma semântica do `MipsterModel`. |
-| `isProvenInfeasible` | `kInfeasible` | `kUnboundedOrInfeasible` não conta: na dúvida, "limite". |
+| `isInfeasibleOrTimeReached` | `kInfeasible`, `kUnboundedOrInfeasible`, `kTimeLimit`, ou MIP sem solução | Mesma semântica do `CPXModel`: limite de iterações e interrupção não contam (a interrupção é vista por `aborted()`). |
+| `isProvenInfeasible` | `kInfeasible` ou `kUnboundedOrInfeasible` | Como no `CPXModel`, que conta `CPX_STAT_INForUNBD`. |
 | `terminationReason` | `modelStatusToString(status)` | |
 | `intAttr` | `getInfo()`: `mip_node_count`, `simplex_iteration_count`, `ipm_iteration_count`, `pdlp_iteration_count` | `NodesLeft` não existe no `HighsInfo`: devolver 0 e documentar. |
 | `dblAttr(MIPDualBound)` | `getInfo().mip_dual_bound` | |
@@ -136,11 +138,11 @@ O subprojeto `results/` não precisa de mudança: ele só lê arquivos `.sol`.
 
 - **`findSetOfConflictingVariables`**: reutilizar a reformulação do MIPster (LP que minimiza a soma das binárias inativas com seus `ub` removidos), que só usa métodos da interface. Decidido: mover esse código de `MipsterModel` para uma função livre `feasOptMinSumByLP(MIPModelI&, ...)` usada pelos dois backends. A `Highs::feasibilityRelaxation()` nativa não é usada. `optimize_set=false` (refinamento de conflito) lança erro, como no MIPster.
 - **`presolve`/`presolvedModel`/`postsolve*` (v1)**: `presolve()` avisa uma vez e retorna `true`, `presolvedmodel_impl()` retorna `nullptr` e as funções de solução são identidade, exatamente como em `MipsterModel`. O FP e o KP já tratam `nullptr` como "sem reduções".
-- **Presolve (v2)**: `Highs::presolve()` + `getPresolvedLp()` geram o `HighsModel` reduzido; `postsolveSolution(preX)` chama `postsolve()` com uma `HighsSolution` só primal e devolve `getSolution().col_value`. O HiGHS não tem *crush* público, então `presolveSolution()` não tem implementação: quando o FP recebe um ponto inicial (`xStartFrac`, `feaspump.cpp:679`), o backend tem de recusar o presolve. A forma limpa é um método `virtual bool canCrush() const` em `MIPModelI` que o FP consulta antes de presolver.
+- **Presolve (v2)**: `Highs::presolve()` + `getPresolvedLp()` geram o `HiGHSModel` reduzido; `postsolveSolution(preX)` chama `postsolve()` com uma `HighsSolution` só primal e devolve `getSolution().col_value`. O HiGHS não tem *crush* público, então `presolveSolution()` não tem implementação: quando o FP recebe um ponto inicial (`xStartFrac`, `feaspump.cpp:679`), o backend tem de recusar o presolve. A forma limpa é um método `virtual bool canCrush() const` em `MIPModelI` que o FP consulta antes de presolver.
 
 ## Parâmetros, seed, tempo e logging
 
-Os parâmetros ficam numa struct `HighsParams` dentro do objeto e são aplicados com `setOptionValue` antes de cada `run()`, como faz o `MipsterModel`. Assim, valores definidos antes de `readModel()` (o que `main.cpp` faz) e clones os preservam. Nomes e padrões das opções conferidos na [página de opções do HiGHS](https://ergo-code.github.io/HiGHS/dev/options/definitions/).
+Os parâmetros ficam numa struct `HiGHSParams` dentro do objeto e são aplicados com `setOptionValue` antes de cada `run()`, como faz o `MipsterModel`. Assim, valores definidos antes de `readModel()` (o que `main.cpp` faz) e clones os preservam. Nomes e padrões das opções conferidos na [página de opções do HiGHS](https://ergo-code.github.io/HiGHS/dev/options/definitions/).
 
 | MIPModelI | Opção HiGHS | Padrão HiGHS | Observação |
 | --- | --- | --- | --- |
@@ -161,9 +163,9 @@ Os parâmetros ficam numa struct `HighsParams` dentro do objeto e são aplicados
 
 **Tolerâncias.** Os padrões do HiGHS são 10× mais apertados que os do CPLEX. Decidido: manter os padrões do HiGHS, porque `fp.integralityEps` vem do backend e a dupla checagem de viabilidade em `main.cpp` usa tolerância própria. Alinhar com o CPLEX (1e-6 / 1e-5) mudaria a trajetória do FP.
 
-**Limite de tempo.** A documentação não diz se `time_limit` vale por chamada de `run()` ou é acumulado ao longo da vida do objeto `Highs`. O FP chama `run()` centenas de vezes no mesmo objeto, então isso importa. O M1 testa duas chamadas seguidas com limite curto. Se for acumulado, `applyParams()` passa `time_limit = getRunTime() + limite pedido`. Em qualquer caso, `TimeLimit` continua sendo um valor por solve na interface, como no CPLEX.
+**Limite de tempo.** O `time_limit` do HiGHS é acumulado ao longo da vida do objeto `Highs`: `Highs::run()` chama `timer_.start()`, que não zera o relógio, e o simplex compara `timer_.read()` com `time_limit` (código da 1.16.0). O FP chama `run()` centenas de vezes no mesmo objeto, então `applyParams()` passa `time_limit = getRunTime() + limite pedido`. Na interface, `TimeLimit` continua sendo um valor por solve, como no CPLEX. O `highsmodel_test` cobre isso: o teste falha sem a correção e passa com ela.
 
-**Ctrl-C.** `handleCtrlC(true)` instala um handler de `SIGINT` que liga uma flag global, como no MIPster. O `HighsModel` registra um callback com `setCallback` e ativa `kCallbackSimplexInterrupt`, `kCallbackIpmInterrupt` e `kCallbackMipInterrupt` via `startCallback`. Quando a flag está ligada, o callback põe `user_interrupt = 1` e o solve termina com `kInterrupt`. `aborted()` lê a flag ([callbacks do HiGHS](https://ergo-code.github.io/HiGHS/dev/callbacks/)).
+**Ctrl-C.** `handleCtrlC(true)` instala um handler de `SIGINT` que liga uma flag global, como no MIPster. O `HiGHSModel` registra um callback com `setCallback` e ativa `kCallbackSimplexInterrupt`, `kCallbackIpmInterrupt` e `kCallbackMipInterrupt` via `startCallback`. Quando a flag está ligada, o callback põe `user_interrupt = 1` e o solve termina com `kInterrupt`. `aborted()` lê a flag ([callbacks do HiGHS](https://ergo-code.github.io/HiGHS/dev/callbacks/)).
 
 **Reprodutibilidade.** Com `threads=1` e `random_seed` fixo, o HiGHS deve ser determinístico. O M1 confere isso rodando o mesmo LP e o mesmo MIP duas vezes. O KP continua não sendo reprodutível bit a bit, porque o orçamento por bucket vem do relógio.
 
@@ -179,8 +181,8 @@ Nenhum arquivo de algoritmo muda. A integração se resume a um bloco em `src/ma
 #ifdef HAS_HIGHS
 	if (solver == "highs")
 	{
-		model = MIPModelPtr(new HighsModel());
-		consoleInfo("HiGHS {}", HighsModel::version());
+		model = MIPModelPtr(new HiGHSModel());
+		consoleInfo("HiGHS {}", HiGHSModel::version());
 	}
 #else
 	if (solver == "highs")
@@ -189,7 +191,7 @@ Nenhum arquivo de algoritmo muda. A integração se resume a um bloco em `src/ma
 ```
 
 - **Solver padrão**: não muda. `method=solver` sem `solver=` continua indo para MIPster quando compilado, senão CPLEX.
-- **Chaves de config**: nenhuma é obrigatória. `highs.*` fica reservado para ajustes específicos que surgirem nos testes (por exemplo `highs.mipHeuristicEffort`), lidas em `main.cpp` e repassadas por setters de `HighsModel`, sem mexer em `MIPModelI`.
+- **Chaves de config**: nenhuma é obrigatória. `highs.*` fica reservado para ajustes específicos que surgirem nos testes (por exemplo `highs.mipHeuristicEffort`), lidas em `main.cpp` e repassadas por setters de `HiGHSModel`, sem mexer em `MIPModelI`.
 - **Configs em `settings/all`**: nenhuma nova nesta entrega. Para rodar qualquer config existente sobre o HiGHS, basta o override `solver=highs` na linha de comando. Configs numeradas novas só entram junto com um desenho experimental.
 - **Versão no `.sol`**: registrar a versão do HiGHS no log, como já é feito para o MIPster, para que um resultado seja rastreável.
 
@@ -213,7 +215,7 @@ O backend está pronto quando os três níveis abaixo passam. Os dois primeiros 
 - Comportamento do `time_limit`: duas chamadas seguidas de `run()` no mesmo objeto, cada uma com limite curto, devem respeitar o limite por chamada.
 - Determinismo: mesmo LP e mesmo MIP resolvidos duas vezes com `threads=1` e a mesma seed dão resultados idênticos.
 - `findSetOfConflictingVariables` num kernel inviável conhecido.
-- Parte 2, só com `HAS_CPLEX`: os mesmos arquivos lidos por `CPXModel` e `HighsModel`, comparados campo a campo (`sense`, `rhs`, `range`, `row()`, `objOffset`, `ctypes`, objetivo do LP, sinais dos custos reduzidos em min e max).
+- Parte 2, só com `HAS_CPLEX`: os mesmos arquivos lidos por `CPXModel` e `HiGHSModel`, comparados campo a campo (`sense`, `rhs`, `range`, `row()`, `objOffset`, `ctypes`, objetivo do LP, sinais dos custos reduzidos em min e max).
 
 **2. Fumaça ponta a ponta**, com `kp` em instâncias pequenas do MIPLIB que cabem no CPLEX Community: `method=solver`, `method=feaspump` e `method=kernelpump` (com `kp.heuristic=feaspump` e `kp.heuristic=submip`) sobre `solver=highs`. Critério: o `.sol` é escrito e a dupla checagem de viabilidade de `main.cpp` passa.
 
@@ -223,20 +225,29 @@ O backend está pronto quando os três níveis abaixo passam. Os dois primeiros 
 
 Marcos em sequência, cada um num commit próprio, no branch `feature/highs-interface`. O backend fica utilizável ao fim do M3; o M4 fica fora desta release.
 
-1. **M0, dependência.** HiGHS 1.16.1 via vcpkg feature no Windows e `HIGHS_HOME` no Linux; bloco CMake e `HAS_HIGHS`; um esqueleto de `HighsModel` que só lê o modelo e imprime `version()`. Conferir no `Highs.h` instalado cada assinatura usada na seção de mapeamento, e se `solve_relaxation` existe. *Pronto quando:* `kp.exe` compila com e sem HiGHS, no MSVC e no GCC.
+1. **M0, dependência.** HiGHS 1.16.1 via vcpkg feature no Windows e `HIGHS_HOME` no Linux; bloco CMake e `HAS_HIGHS`; um esqueleto de `HiGHSModel` que só lê o modelo e imprime `version()`. Conferir no `Highs.h` instalado cada assinatura usada na seção de mapeamento, e se `solve_relaxation` existe. *Pronto quando:* `kp.exe` compila com e sem HiGHS, no MSVC e no GCC.
 2. **M1, dados e LP.** Leitura e escrita, acesso aos dados, modificações, `lpopt`, solução, custos reduzidos, parâmetros, seed, Ctrl-C, `clone`. Refatorar `rowFromBounds` para o header comum. *Pronto quando:* a Parte 1 de `highsmodel_test` passa, incluindo `time_limit` e determinismo.
 3. **M2, MIP e kernel repair.** `mipopt`, status, `isProvenInfeasible`, atributos; mover a FeasOpt MIN_SUM para `feasOptMinSumByLP` e usá-la nos dois backends. *Pronto quando:* `highsmodel_test` completo e `mipstermodel_test` passam.
 4. **M3, integração.** `solver=highs` em `main.cpp`, comparação com `CPXModel`, fumaça ponta a ponta, documentação. *Pronto quando:* os três níveis de teste passam.
 5. **M4, presolve MIP (fora desta release).** `presolve()`/`getPresolvedLp()`/`postsolve()`, mais `canCrush()` em `MIPModelI` para o FP não presolver quando recebe ponto inicial. Só vale a pena se os testes do M3 mostrarem que o HiGHS sem presolve fica muito atrás do CPLEX com presolve.
 
+## Estado da implementação (2026-12-05)
+
+M0–M3 implementados no branch `feature/highs-interface`, com HiGHS 1.16.0 via vcpkg, MSVC 2022 e CPLEX Community 22.2:
+
+- `highsmodel_test`: 178/178 verificações, incluindo a comparação campo a campo com `CPXModel` em seis modelos. `mipstermodel_test` continua 166/166 depois da refatoração compartilhada (`rowbounds.h`, `feasopt_lp.h`).
+- Fumaça ponta a ponta: 8 instâncias pequenas do MIPLIB 2017 (pk1, mas74, mas76, markshare_4_0, gen-ip054, gen-ip002, neos-3046615-murg, p200x1188c) × config1 (FP), config10 (KP), config26 (KP+submip), config18 (solver), com `solver=highs`, seed 0 e 30 s. As 32 execuções acharam solução e passaram na dupla checagem de viabilidade de `main.cpp`. Com FP, mas74, mas76 e gen-ip002 chegam ao mesmo valor que o CPLEX.
+
+Falta: compilar e rodar o `highsmodel_test` no Linux/GCC, e a suíte de regressão com `solver=cpx` na máquina Linux, para confirmar que nada mudou no CPLEX (depois de regravar o golden set).
+
 ## Riscos
 
 | Risco | Efeito | Mitigação |
 | --- | --- | --- |
-| `time_limit` acumulado na vida do objeto `Highs` | O FP para cedo demais em runs longos | Teste no M1; se confirmado, `time_limit = getRunTime() + limite` |
+| `time_limit` acumulado na vida do objeto `Highs` (confirmado) | O FP pararia cedo demais em runs longos | Corrigido: `time_limit = getRunTime() + limite`, coberto pelo teste |
 | Warm start perdido entre `run()` | LPs do FP muito mais lentos que no CPLEX | Medir iterações simplex por LP no M1; se preciso, `setBasis(getBasis())` explícito |
 | Sinal de `col_dual` em maximização diferente do CPLEX | Ordem errada de variáveis na construção do kernel | Comparação com `CPXModel` na Parte 2 do teste |
-| Porta vcpkg atrás da 1.16.x | Versão diferente entre Windows e Linux | Fixar a *baseline* do vcpkg ou usar `HIGHS_HOME` nas duas plataformas |
+| Versões diferentes entre Windows (vcpkg 1.16.0) e Linux | Resultados não comparáveis entre máquinas | Instalar a mesma versão no Linux, ou atualizar o *baseline* do vcpkg |
 | Pool de threads global do HiGHS | `Threads` ignorado após o primeiro `run()` | Garantir que `main.cpp` define `Threads` antes de qualquer solve (já é assim) |
 | Sem presolve MIP no v1 | Desempenho pior que o CPLEX nas instâncias grandes | Registrado como limitação; M4 se necessário |
 

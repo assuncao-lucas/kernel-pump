@@ -14,6 +14,15 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
 
 ### Added
 
+- **HiGHS solver backend** (`solver=highs`). [HiGHS](https://highs.dev) (MIT) is used through its
+  C++ API by `HiGHSModel` (`src/highsmodel.cpp`). Design: `docs/spec-highs-backend.md`.
+  - On Windows it is the optional vcpkg feature `highs` (`-DVCPKG_MANIFEST_FEATURES=highs`), built
+    without the HiPO extras. Elsewhere CMake finds an installed HiGHS, hinted by `HIGHS_HOME`
+    (`cmake/modules/FindHIGHS.cmake`), and defines `HAS_HIGHS`.
+  - No MIP presolve yet: FP and KP run on the original model, as with Gurobi and MIPster.
+  - HiGHS's run clock accumulates over the lifetime of a `Highs` object and `time_limit` is
+    compared with it, so every solve sets its limit relative to the time already accumulated.
+  - The default solver of `method=solver` is unchanged.
 - **MIPster solver backend** (`solver=mipster`). [MIPster](https://h-g-s.github.io/mipster/) is an
   open-source (EPL-2.0) fork of CBC, used only through its C API, so the official MinGW-built
   Windows binaries link into the MSVC build.
@@ -46,7 +55,7 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
     - `config27` = KP⁻ + submip
     - `config28` = KP⁺ + submip
 - `MIPModelI::isProvenInfeasible()`, which tells a proven-infeasible solve from one stopped by a
-  limit. CPLEX, Gurobi and MIPster implement it. Other backends report `false`, which is the safe
+  limit. CPLEX, Gurobi, MIPster and HiGHS implement it. Other backends report `false`, which is the safe
   answer when a backend cannot tell.
 - `kp.kernelRepairLpMethod`: the LP method for the initial-kernel repair LPs. It takes the same
   values as `fp.reOptMethod`, and its default (`default`, i.e. `S`) reproduces the previous
@@ -55,6 +64,8 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
   - `heuristic_interface_test`: interface contract and every kernel-absorption branch. Needs CPLEX.
   - `mipstermodel_test`: the MIPster backend on toy models, plus a field-by-field comparison with
     the CPLEX backend when CPLEX is compiled in.
+  - `highsmodel_test`: the same checks for the HiGHS backend, plus the HiGHS-specific ones (time
+    limit over repeated solves, determinism, barrier without crossover).
 - Claude Code skills:
   - `kernel-pump-regression`: replays recorded runs and diffs every `.sol` field.
   - `kernel-pump-literature`: the published method key by key, variants already rejected, the
