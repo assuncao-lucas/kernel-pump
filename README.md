@@ -50,6 +50,7 @@ Solver support:
 - **CPLEX** (`solver=cpx`) is the reference backend, and the one all published experiments use. Pass `-DCPLEX_ROOT_DIR=...`.
 - **Gurobi** (`solver=grb`) is available but less exercised. Pass `-DGUROBI_HOME=...` (the full distribution, not the pip/conda `gurobipy` package, which ships no headers). Two things differ from CPLEX: a license file must be named explicitly with `grb.licenseFile=<path>`, so a user-level license is never picked up implicitly, and MIP presolve is not implemented (Gurobi's C API offers no crush/uncrush), so FP and KP run on the original model.
 - **MIPster** (`solver=mipster`), an open-source CBC fork, is available and is the default for `method=solver` when compiled in and the config sets no `solver=` (see [MIPster](#mipster-experimental) below). Like Gurobi, it has no MIP presolve.
+- **HiGHS** (`solver=highs`), open source (MIT), is available (see [HiGHS](#highs-experimental) below). Like Gurobi and MIPster, it has no MIP presolve yet.
 - **XPRESS**, **SCIP** and **PDLP** model classes exist and compile conditionally, but are not production-ready.
 
 Solver availability is detected at configure time, so omitting a `-D..._DIR` simply leaves that backend out.
@@ -82,6 +83,14 @@ Without `grb.licenseFile` the run stops before starting Gurobi. MIP presolve is 
 cmake --preset windows-release -DCPLEX_ROOT_DIR=... -DMIPSTER_HOME=C:/mipster-0.3.12
 ```
 Select it with `solver=mipster`. When MIPster is compiled in, it is also the default solver for `method=solver` if the config does not set `solver=` (every config in `settings/all` sets `solver=cpx` explicitly, so their behaviour is unchanged). As with Gurobi, MIP presolve is not supported, so FP/KP run on the original model. `mipstermodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend.
+
+### HiGHS (experimental)
+
+[HiGHS](https://highs.dev) (MIT license) is used through its C++ API. On Windows it is an optional vcpkg feature of this project, built from source at configure time; add `-DVCPKG_MANIFEST_FEATURES=highs`:
+```
+cmake --preset windows-release -DCPLEX_ROOT_DIR=... -DVCPKG_MANIFEST_FEATURES=highs
+```
+On Linux, install HiGHS (it ships a CMake package) and pass `-DHIGHS_HOME=<install prefix>` if it is not in a default location. The build excludes HiGHS's optional HiPO interior-point solver, which would make the HiGHS license Apache 2.0. Select the backend with `solver=highs`. MIP presolve is not supported yet, so FP/KP run on the original model. HiGHS's default tolerances are kept (primal feasibility 1e-7, integrality 1e-6, ten times tighter than CPLEX's), and `IntParam::Emphasis=1` (`submip.feasEmphasis`, `mipFeasEmphasis`) raises `mip_heuristic_effort` from 0.05 to 0.3. `highsmodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend. Design: [docs/spec-highs-backend.md](docs/spec-highs-backend.md).
 
 ### Results
 

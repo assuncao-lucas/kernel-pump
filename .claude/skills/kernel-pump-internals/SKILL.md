@@ -37,7 +37,9 @@ clamped to 0. Any reasoning that assumes a shrinking model is wrong.
 | FP algorithm | `src/feaspump.cpp` (2.5k lines), `include/kernelpump/feaspump.h` |
 | KP algorithm | `src/kernelpump.cpp`, `include/kernelpump/kernelpump.h` |
 | Solver abstraction (and KP-specific extensions) | `include/kernelpump/mipmodel.h` |
-| Only working backend | `src/cpxmodel.cpp` (CPLEX) |
+| Reference backend | `src/cpxmodel.cpp` (CPLEX) |
+| Other working backends | `src/grbmodel.cpp` (Gurobi), `src/mipstermodel.cpp` (MIPster/CBC), `src/highsmodel.cpp` (HiGHS) |
+| Row-encoding helpers, LP-based FeasOpt shared by MIPster and HiGHS | `include/kernelpump/rowbounds.h`, `include/kernelpump/feasopt_lp.h` |
 | Rounding strategies ("transformers") | `src/transformers.cpp` |
 | Variable orderings for rounding ("rankers") | `src/ranking.cpp` |
 | Output record | `src/solution.cpp`, `include/kernelpump/solution.h` |
@@ -45,7 +47,23 @@ clamped to 0. Any reasoning that assumes a shrinking model is wrong.
 | Config key semantics, config№ → paper name | `references/config-reference.md` |
 
 `src/xprsmodel.cpp`, `src/scipmodel.cpp`, `src/pdlpmodel.cpp` exist and compile conditionally but
-are **not production-ready**. Only `solver=cpx` works. Don't spend effort on them unless asked.
+are **not production-ready**. Don't spend effort on them unless asked.
+
+`solver=cpx` is the reference; every published number comes from it. `grb`, `mipster` and `highs`
+work but have no MIP presolve (`presolve()` reports no reductions, `presolvedModel()` is null), so
+FP/KP run on the original model with them. Each mirrors CPLEX's conventions, and its
+`tests/*model_test.cpp` diffs it field by field against `CPXModel`. Traps specific to HiGHS
+(`HiGHSModel`; HiGHS has its own class `HighsModel`):
+
+- HiGHS's run clock accumulates over the lifetime of a `Highs` object, and `time_limit` is compared
+  with it. `applyParams()` therefore sets `time_limit = getRunTime() + limit` before every solve.
+  Without that, FP's hundreds of LPs on one object would eventually all stop at once on "time limit".
+- HiGHS invalidates its solution on any model change, but FP/KP read the last solution after
+  changing costs or bounds. `HiGHSModel` keeps a copy of each solve's result (`SolveResult`), and
+  `objval()` is c'x + offset on the current objective, as in `MipsterModel`.
+- `Highs.h` declares a global `enum class ObjSense`, which clashes with `mipmodel.h`'s. The .cpp
+  renames it with a `#define` around the include, and calls `change/getObjectiveSense` through the C
+  API, because the rename changes those two methods' mangled names.
 
 ## Three methods, one entry point
 
