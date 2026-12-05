@@ -6,6 +6,8 @@
  */
 
 #include "kernelpump/mipstermodel.h"
+#include "kernelpump/rowbounds.h"
+#include "kernelpump/feasopt_lp.h"
 
 #include <signal.h>
 #include <stddef.h>
@@ -32,6 +34,7 @@ namespace cbc
 }
 
 using namespace cbc;
+using kp::rowFromBounds;
 
 namespace
 {
@@ -62,40 +65,6 @@ namespace
 		if (v <= -INFBOUND)
 			return -INFBOUND;
 		return v;
-	}
-
-	/* Row in CPLEX terms from CBC's [lo, up] form: a ranged row is lo <= a'x <= lo + range. */
-	inline void rowFromBounds(double lo, double up, char &sense, double &rhs, double &range)
-	{
-		bool noLo = (lo <= -INFBOUND);
-		bool noUp = (up >= INFBOUND);
-		range = 0.0;
-		if (noLo && noUp)
-		{
-			sense = 'N';
-			rhs = 0.0;
-		}
-		else if (noLo)
-		{
-			sense = 'L';
-			rhs = up;
-		}
-		else if (noUp)
-		{
-			sense = 'G';
-			rhs = lo;
-		}
-		else if (lo == up)
-		{
-			sense = 'E';
-			rhs = lo;
-		}
-		else
-		{
-			sense = 'R';
-			rhs = lo;
-			range = up - lo;
-		}
 	}
 
 	inline bool endsWith(const std::string &s, const std::string &suffix)
@@ -1043,30 +1012,7 @@ void MipsterModel::findSetOfConflictingVariables(boost::dynamic_bitset<> inactiv
 	consoleLog(" * Attempt to make kernel LP feasible");
 	consoleLog(" * {} inactive binary vars considered for entering kernel (i.e., being activated: ub -> 1)", inactive_binary_vars.count());
 
-	// CPXfeasopt in MIN_SUM mode with unit penalties on the upper bounds of the inactive binaries is
-	// the LP: min sum_{j inactive} x_j with those upper bounds removed and all else unchanged.
-	// The amount by which x_j exceeds its upper bound 0 is x_j itself.
-	std::unique_ptr<MipsterModel> work(clone_impl());
-	int n = work->ncols();
-	std::vector<double> zeros(n, 0.0);
-	std::vector<int> all(n);
-	for (int j = 0; j < n; ++j)
-		all[j] = j;
-	work->objcoefs(n, all.data(), zeros.data());
-	for (auto j = inactive_binary_vars.find_first(); j != boost::dynamic_bitset<>::npos; j = inactive_binary_vars.find_next(j))
-	{
-		work->ub(static_cast<int>(j), INFBOUND);
-		work->objcoef(static_cast<int>(j), 1.0);
-	}
-	work->objSense(ObjSense::MIN);
-	work->objOffset(0.0);
-	work->switchToLP();
-	work->lpopt('D', false, true);
-	if (!work->isPrimalFeas())
-		return;
-	std::vector<double> x(n);
-	work->sol(x.data());
-	for (auto j = inactive_binary_vars.find_first(); j != boost::dynamic_bitset<>::npos; j = inactive_binary_vars.find_next(j))
-		if (greaterThan(x[j], 0.0))
-			conflicting_vars.push_back(static_cast<int>(j));
+	// CPXfeasopt in MIN_SUM mode with unit penalties on the upper bounds of the inactive binaries,
+	// solved as an LP on a clone (see feasopt_lp.h).
+	feasOptMinSumByLP(*this, inactive_binary_vars, conflicting_constraints, conflicting_vars);
 }
