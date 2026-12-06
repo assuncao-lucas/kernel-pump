@@ -205,7 +205,7 @@ The method implemented here is published, open access:
 > of the feasibility pump through a kernel search-based decomposition.** *Mathematical Programming
 > Computation*, 2026. <https://doi.org/10.1007/s12532-026-00333-2> (CC BY 4.0)
 
-`papers/` holds the FP-family prior art it builds on (FP, FP 2.0, Boosting FP, multiple reference
+`papers/` (local only, git-ignored: the PDFs are not redistributable) holds the FP-family prior art it builds on (FP, FP 2.0, Boosting FP, multiple reference
 vectors, Feasibility Jump, fix-propagate-repair, kernel search). The **`kernel-pump-literature`
 skill** maps the paper's algorithm and parameters onto the `kp.*`/`fp.*` keys, records which
 variants the authors already tested and rejected, marks which code paths are published versus

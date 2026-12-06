@@ -31,7 +31,7 @@ A June 2025 talk version exists at `~/Downloads/kernel_pump.pdf` under the older
 the convergence of the Feasibility Pump through variable decomposition"* — useful for framing, but
 the published text is authoritative and differs.
 
-The FP-family prior art is in `papers/` (all tracked in git). Per-paper notes, including what each
+The FP-family prior art is in `papers/` (local only: git-ignored, because the PDFs are not ours to redistribute; a fresh clone does not have it). Per-paper notes, including what each
 one forecloses: `references/prior-art.md`.
 
 ## Variant names ↔ configs
