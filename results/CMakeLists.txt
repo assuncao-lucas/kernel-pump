@@ -28,7 +28,7 @@ if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
   message(STATUS "Feaspump is MASTER PROJECT")
   message(STATUS "CMake version: ${CMAKE_VERSION}")
 
-  project(dominiqs-feaspump VERSION 1.0)
+  project(dominiqs-feaspump VERSION 1.1.0)
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 endif()
 
