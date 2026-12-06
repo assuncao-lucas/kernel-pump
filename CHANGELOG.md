@@ -1,13 +1,31 @@
 # Changelog
 
-## Unreleased
+## [1.1.0] - 2026-12-06
 
-Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is still 1.0.
+Changes since v1.0.3. The first part of this section, up to the Gurobi backend (#9), is a summary
+of PRs #6 to #9. The rest lists in detail what changed after `0dcd93b8` ("Gurobi backend (#9)").
+
+> **Commit hashes.** The repository history was rewritten on 2026-12-06 to remove the `papers/`
+> PDFs, so every commit hash changed, including those of the v1.0.0–v1.0.3 tags (same names, new
+> commits). Hashes in this file and in `docs/` are the new ones. `.sol` files written before the
+> rewrite record the old hash in their git-hash field.
+
+### Since v1.0.3, up to `0dcd93b8`
+
+- **Fixed: initial-kernel repair** (#6). The repair that makes the initial kernel LP-feasible
+  excluded the variables at zero distance from integrality. It now excludes those with zero value
+  in the LP relaxation, as intended.
+- **Changed: statistical tests** (#7) adjusted for the article's last revision.
+- **Added: native Windows build** with MSVC 2022 (#8, #9). The code is now strict C++17,
+  dependencies come from vcpkg (`vcpkg.json`, `CMakePresets.json`), and solution-folder names no
+  longer contain `:`, which Windows forbids in file names.
+- **Added: Gurobi solver backend** (`solver=grb`, #9), through Gurobi's C API. It refuses to start
+  unless `grb.licenseFile=<path>` is given, and has no MIP presolve.
 
 > **Reproducing the article.** The solver is now seeded from `seed=`, and several defects that
 > affected edge cases were fixed (see below), so a run with this version can differ from the
 > published numbers even with the same config and seed. To reproduce the article exactly, build a
-> commit up to and including `fc31aa97`. The regression golden set in
+> commit up to and including `0dcd93b8`. The regression golden set in
 > `.claude/skills/kernel-pump-regression/` was recorded before the solver was seeded, so it needs
 > re-recording before it can validate later changes. Re-record it with that skill's
 > `tools/rerecord.sh`, on a machine with the full CPLEX.
@@ -57,6 +75,18 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
     - `config26` = KP\* + submip
     - `config27` = KP⁻ + submip
     - `config28` = KP⁺ + submip
+- **`fj` heuristic: Feasibility Jump** (Luteberget & Sartor, MPC 2023). It runs standalone
+  (`method=fj`) and per bucket inside the Kernel Pump (`kp.heuristic=fj`).
+  - It uses the authors' reference implementation, vendored in `extern/feasibilityjump/`
+    under its own MIT license (SINTEF). Only `src/fj_heuristic.cpp` includes it.
+  - Settings: the `fj.*` keys, e.g. `fj.improve` (keep improving after the first feasible point),
+    `fj.maxEffort`, `fj.restarts`, `fj.timeSlices`.
+  - New experimental configs `config29`–`config40`, not in `settings/settings_list.txt` (see
+    `TESTSET.md`). `script_run_experiments.sh --time-slices-from` supplies `fj.timeSlices` for
+    `config34`, the restart control.
+  - Design: `docs/spec-fj-heuristic.md`.
+- **MIT license** (`LICENSE`) for this repository's own code. Code inherited from
+  FeasPumpCollection, which has no license, is excluded; the README's License section lists it.
 - `MIPModelI::isProvenInfeasible()`, which tells a proven-infeasible solve from one stopped by a
   limit. CPLEX, Gurobi, MIPster and HiGHS implement it. Other backends report `false`, which is the safe
   answer when a backend cannot tell.
@@ -122,6 +152,11 @@ Changes since `fc31aa97` ("Gurobi backend (#9)"). The CMake project version is s
 - Corrected two comments that said `lpopt()` returning `false` meant an infeasible LP; it means the
   solver call failed.
 - Removed a duplicate PDF from `papers/`.
+
+### Removed
+
+- **`papers/`** is no longer distributed: the PDFs are not ours to redistribute. It is
+  git-ignored and kept locally only, and was removed from the whole history.
 
 ### Known limitations
 

@@ -6,7 +6,7 @@ seed 1, plus the FJ-imp, KP⁻/KP⁺ warm/cold and FP\* add-ons; results and tes
 Gurobi check) not run yet.
 The open questions were settled on 2026-11-23 (§6.4). Where the implementation departs from this
 text, §6.5 says so.
-**Branch:** `feasibility-jump`, created from `origin/generic_interface` @ `4c881bae`; rebased onto `main` @ `18afbe07` on 2026-12-01
+**Branch:** `feasibility-jump`, created from `origin/generic_interface` @ `f0807fd1`; rebased onto `main` @ `9eb992e9` on 2026-12-01
 **Scope:** `extern/feasibilityjump/`, `include/kernelpump/`, `src/`, `tests/`, `settings/`, `results/`, the scripts and docs
 **Prerequisite:** the `FeasibilityHeuristic` interface (`docs/spec-heuristic-interface.md`, landed)
 
@@ -18,7 +18,7 @@ runs both standalone (`method=fj`) and per bucket inside the Kernel Pump (`kp.he
 (`docs/spec-heuristic-interface.md` §6.5).
 
 There is no `develop` branch. `generic_interface` is the latest development line: it is `main` @
-`fc31aa97` plus the pluggable heuristic interface, `method=<name>` dispatch and `submip`.
+`0dcd93b8` plus the pluggable heuristic interface, `method=<name>` dispatch and `submip`.
 
 The research questions this work must answer:
 

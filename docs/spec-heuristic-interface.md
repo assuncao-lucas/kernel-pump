@@ -1,7 +1,7 @@
 # Spec: a generic feasibility-heuristic interface for the Kernel Pump
 
 **Status:** implemented and verified (M0-M6)
-**Branch:** `generic_interface` (from `main` @ `fc31aa97`)
+**Branch:** `generic_interface` (from `main` @ `0dcd93b8`)
 **Scope:** `include/kernelpump/`, `src/kernelpump.cpp`, `src/main.cpp`, `tests/`, `settings/`
 
 ## 1. Goal
@@ -451,7 +451,7 @@ diff <(grep -vE '^(total time|time building kernel)' a/s_cfg_inst_1.sol) \
 Pick a time limit generous enough that the method finishes well inside it — then the trajectory is
 driven by the seeded RNG, not by the clock.
 
-**Do not pick instances by size.** This was measured on `main @ fc31aa97` (CPLEX 2211, `config16`,
+**Do not pick instances by size.** This was measured on `main @ 0dcd93b8` (CPLEX 2211, `config16`,
 `seed=1`): of the 20 smallest MIPLIB instances in `instances/miplib.txt`, all 20 were perfectly
 deterministic, but 17 of them reported `last bucket visited: 0` with 0–1 iterations — KP found a
 solution on the initial kernel and **never entered the bucket loop**. They cannot detect a
@@ -573,7 +573,7 @@ flag. This is a weaker test — use it to cover what 9.1 cannot, not as a substi
 
 ### 9.5 Result of the verification (2026-11-20)
 
-Baseline `fc31aa97`, CPLEX 2211, Release with `-DSILENT_EXEC`, golden set at
+Baseline `0dcd93b8`, CPLEX 2211, Release with `-DSILENT_EXEC`, golden set at
 `.claude/skills/kernel-pump-regression/golden` (run it with that skill's `verify.sh`).
 
 | run | outcome |
