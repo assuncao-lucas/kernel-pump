@@ -47,3 +47,6 @@ __pycache__/
 
 # kp binaries frozen next to experiment results
 solutions/*/kp
+
+# literature PDFs: kept locally, not redistributable
+papers/

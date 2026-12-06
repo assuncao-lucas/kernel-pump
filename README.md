@@ -13,7 +13,8 @@ scripts below:
 > feasibility pump through a kernel search-based decomposition.** *Mathematical Programming
 > Computation*, 2026. [doi:10.1007/s12532-026-00333-2](https://doi.org/10.1007/s12532-026-00333-2)
 
-Published under a [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+The article is published under a [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/).
+The code is licensed separately; see [License](#license).
 
 If you use this code, please cite:
 
@@ -171,6 +172,48 @@ In the last step of the script execution, the results of the execution are compi
 - **sorted_files_list.txt**:  keeps the list of the instances considered in the experiments (specially useful when randomly sampling);
 - **summary.csv**: raw results for each *instance x configuration x seed* execution. Important columns are *status* (which points out if the execution suceeded in findind a feasible solution or not) and *total time* (in seconds);
 - The remaining .txt files are the *body* of the LaTeX tables displayed in the article.
+
+## License
+
+The [MIT License](LICENSE) covers only the original contributions of this repository's authors: the
+Kernel Pump and everything else added to or changed in the code since it was forked from
+[FeasPumpCollection](https://github.com/GioniMexi/FeasPumpCollection).
+
+It does **not** cover code inherited from FeasPumpCollection, which remains the copyright of its
+authors (Gioni Mexi, Domenico Salvagnin and contributors). FeasPumpCollection was published without
+a license, so no license is granted for that code here, including the parts of those files that came from
+FeasPumpCollection even where this repository has since modified them. The inherited files are
+the following (FeasPumpCollection's `include/feaspump/` was renamed `include/kernelpump/` here):
+
+- **Libraries, every file:** [extern/utils](extern/utils) and [extern/propagator](extern/propagator).
+  Some of their files were modified here.
+- **Unchanged since the fork:** [FPscip.set](FPscip.set),
+  [cmake/modules/FindORTOOLS.cmake](cmake/modules/FindORTOOLS.cmake),
+  [cmake/modules/FindSCIP.cmake](cmake/modules/FindSCIP.cmake),
+  [cmake/modules/FindXPRESS.cmake](cmake/modules/FindXPRESS.cmake),
+  [include/kernelpump/fp_c_interface.h](include/kernelpump/fp_c_interface.h),
+  [include/kernelpump/ranking.h](include/kernelpump/ranking.h),
+  [include/kernelpump/transformers.h](include/kernelpump/transformers.h).
+- **Modified here:** [CMakeLists.txt](CMakeLists.txt),
+  [cmake/modules/FindCPLEX.cmake](cmake/modules/FindCPLEX.cmake),
+  [include/kernelpump/cpxmodel.h](include/kernelpump/cpxmodel.h),
+  [include/kernelpump/feaspump.h](include/kernelpump/feaspump.h),
+  [include/kernelpump/fp_interface.h](include/kernelpump/fp_interface.h),
+  [include/kernelpump/mipmodel.h](include/kernelpump/mipmodel.h),
+  [include/kernelpump/pdlpmodel.h](include/kernelpump/pdlpmodel.h),
+  [include/kernelpump/scipmodel.h](include/kernelpump/scipmodel.h),
+  [include/kernelpump/version.h.in](include/kernelpump/version.h.in),
+  [include/kernelpump/xprsmodel.h](include/kernelpump/xprsmodel.h),
+  [src/cpxmodel.cpp](src/cpxmodel.cpp), [src/feaspump.cpp](src/feaspump.cpp),
+  [src/main.cpp](src/main.cpp), [src/pdlpmodel.cpp](src/pdlpmodel.cpp),
+  [src/ranking.cpp](src/ranking.cpp), [src/scipmodel.cpp](src/scipmodel.cpp),
+  [src/transformers.cpp](src/transformers.cpp), [src/xprsmodel.cpp](src/xprsmodel.cpp).
+
+This README was also started from FeasPumpCollection's, and [extern/fmt](extern/fmt) was vendored
+by FeasPumpCollection, but fmt has its own license (below).
+
+Other vendored code keeps its own license: [extern/fmt](extern/fmt/LICENSE.rst) (MIT) and
+[extern/feasibilityjump](extern/feasibilityjump/LICENSE) (MIT).
 
 ## References
 
