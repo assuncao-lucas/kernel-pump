@@ -10,8 +10,9 @@ configs_list=""
 time_limit=""
 num_seeds=""
 
-# optional argument
+# optional arguments
 percentage_random_sample=100
+solver_override=""
 # KP+FJ config whose .sol files give N for configs that need fj.timeSlices=N (docs/spec-fj-heuristic.md 5.3)
 time_slices_from="config31"
 
@@ -54,13 +55,17 @@ while [[ $# -gt 0 ]]; do
             num_seeds="$2"
             shift 2
             ;;
+        --solver)
+            solver_override="$2"
+            shift 2
+            ;;
         --time-slices-from)
             time_slices_from="$2"
             shift 2
             ;;
         *)
             echo "Unknown option: $1"
-            echo "Usage: $0 --instances-dir PATH --instances-list FILE --solutions-dir PATH --configs-dir PATH --configs-list FILE --time-limit FLOAT --num-seeds INT>0 [--percentage-random-sample INTEGER 0-100] [--time-slices-from CONFIG (default config31)]"
+            echo "Usage: $0 --instances-dir PATH --instances-list FILE --solutions-dir PATH --configs-dir PATH --configs-list FILE --time-limit FLOAT --num-seeds INT>0 [--solver NAME] [--percentage-random-sample INTEGER 0-100] [--time-slices-from CONFIG (default config31)]"
             exit 1
             ;;
     esac
@@ -301,6 +306,10 @@ for curr_instance in "${sorted_files[@]}"; do
         for seed in "${seeds[@]}"; do
             echo "- seed: $seed"
             extra_args=()
+            if [[ -n "$solver_override" ]]; then
+                echo "- solver override: $solver_override"
+                extra_args+=("solver=$solver_override")
+            fi
             if needs_time_slices "$config_path"; then
                 kp_sol="${absolute_solutions_dir}/s_${time_slices_from}_${instance_base}_${seed}.sol"
                 if ! n_slices=$(time_slices_for "$kp_sol"); then

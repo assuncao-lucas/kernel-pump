@@ -31,7 +31,7 @@ If you use this code, please cite:
 
 ## Code overview
 
-All the code is available at the folder [src](src), being the file [src/main.cpp](src/main.cpp) the starting point. The main KP and FP codes are in [src/kernelpump.cpp](src/kernelpump.cpp) and [src/feaspump.cpp](src/feaspump.cpp). Interfaces to the supported solvers are in [src/cpxmodel.cpp](src/cpxmodel.cpp), [src/grbmodel.cpp](src/grbmodel.cpp), [src/xprsmodel.cpp](src/xprsmodel.cpp), [src/scipmodel.cpp](src/scipmodel.cpp), and [src/pdlpmodel.cpp](src/pdlpmodel.cpp), all implementing the abstract `MIPModelI` interface in [include/kernelpump/mipmodel.h](include/kernelpump/mipmodel.h).
+All the code is available at the folder [src](src), being the file [src/main.cpp](src/main.cpp) the starting point. The main KP and FP codes are in [src/kernelpump.cpp](src/kernelpump.cpp) and [src/feaspump.cpp](src/feaspump.cpp). Interfaces to the supported solvers are in [src/cpxmodel.cpp](src/cpxmodel.cpp), [src/grbmodel.cpp](src/grbmodel.cpp), [src/mosekmodel.cpp](src/mosekmodel.cpp), [src/xprsmodel.cpp](src/xprsmodel.cpp), [src/scipmodel.cpp](src/scipmodel.cpp), and [src/pdlpmodel.cpp](src/pdlpmodel.cpp), all implementing the abstract `MIPModelI` interface in [include/kernelpump/mipmodel.h](include/kernelpump/mipmodel.h).
 The feasibility heuristic that KP drives at each step is also pluggable, behind `FeasibilityHeuristic` ([include/kernelpump/feasibility_heuristic.h](include/kernelpump/feasibility_heuristic.h)): the classical FP is one implementation, selected by default with `kp.heuristic=feaspump`. Two more are experimental and not part of the published method: `submip` (a capped sub-MIP solve, [src/submip_heuristic.cpp](src/submip_heuristic.cpp)) and `fj`, Feasibility Jump (Luteberget & Sartor, MPC 2023) over its MIT-licensed reference header vendored in [extern/feasibilityjump](extern/feasibilityjump) ([src/fj_heuristic.cpp](src/fj_heuristic.cpp)), which also runs standalone with `method=fj`. Their configs (26–40) are listed in [TESTSET.md](TESTSET.md); the FJ experiment design is in [docs/spec-fj-heuristic.md](docs/spec-fj-heuristic.md).
 Transformers (objects responsible for rounding a solution) are in [src/transformers.cpp](src/transformers.cpp). Different strategies for sorting variables before rounding the FP are in [src/ranking.cpp](src/ranking.cpp).
 
@@ -52,6 +52,7 @@ Solver support:
 - **Gurobi** (`solver=grb`) is available but less exercised. Pass `-DGUROBI_HOME=...` (the full distribution, not the pip/conda `gurobipy` package, which ships no headers). Two things differ from CPLEX: a license file must be named explicitly with `grb.licenseFile=<path>`, so a user-level license is never picked up implicitly, and MIP presolve is not implemented (Gurobi's C API offers no crush/uncrush), so FP and KP run on the original model.
 - **MIPster** (`solver=mipster`), an open-source CBC fork, is available and is the default for `method=solver` when compiled in and the config sets no `solver=` (see [MIPster](#mipster-experimental) below). Like Gurobi, it has no MIP presolve.
 - **HiGHS** (`solver=highs`), open source (MIT), is available (see [HiGHS](#highs-experimental) below). Like Gurobi and MIPster, it has no MIP presolve yet.
+- **MOSEK** (`solver=mosek`) is available when its SDK is installed (see [MOSEK](#mosek-experimental) below); it requires a valid MOSEK license.
 - **XPRESS**, **SCIP** and **PDLP** model classes exist and compile conditionally, but are not production-ready.
 
 Solver availability is detected at configure time, so omitting a `-D..._DIR` simply leaves that backend out.
@@ -100,6 +101,16 @@ cmake --build HiGHS/build -j12 && cmake --install HiGHS/build
 # then, in build/: cmake ... -DHIGHS_HOME=$HOME/opt/highs-1.16.0
 ```
 The static library (`BUILD_SHARED_LIBS=OFF`) mirrors the Windows build and leaves no shared library to find at run time. The build excludes HiGHS's optional HiPO interior-point solver, which would make the HiGHS license Apache 2.0. Select the backend with `solver=highs`. MIP presolve is not supported yet, so FP/KP run on the original model. HiGHS's default tolerances are kept (primal feasibility 1e-7, integrality 1e-6, ten times tighter than CPLEX's), and `IntParam::Emphasis=1` (`submip.feasEmphasis`, `mipFeasEmphasis`) raises `mip_heuristic_effort` from 0.05 to 0.3. `highsmodel_test <scratch dir>` checks the backend on toy models and, when CPLEX is compiled in, compares it with the CPLEX backend. Design: [docs/spec-highs-backend.md](docs/spec-highs-backend.md).
+
+### MOSEK (experimental)
+
+Install the MOSEK SDK and set `MOSEK_HOME` to its versioned installation directory (the directory containing `tools/platform/...`), or pass `-DMOSEK_HOME=...` when configuring. For example:
+
+```
+cmake --preset windows-release -DMOSEK_HOME="C:/Program Files/Mosek/11.2"
+```
+
+CMake builds the optional C API backend and copies its runtime DLL beside `kp.exe`. MOSEK also needs a valid license available through its normal license discovery mechanism; installing the SDK alone is not sufficient. Select it with `solver=mosek`, for example `./kp instance.mps -c settings/all/config16.cfg solver=mosek`. MOSEK becomes selectable for `method=solver`, FP, and KP, but does not become the default solver. This adapter does not provide a presolved-model mapping, so FP/KP operate on the original model. Shared feasibility-emphasis and work-memory requests have no direct mapping in this adapter; non-default requests generate a warning and are not applied. `mosekmodel_test <scratch dir>` exercises model reading, LP/MIP solves and kernel repair; it also requires a valid MOSEK license.
 
 ### Results
 
@@ -154,7 +165,7 @@ It is possible to run all the experiments by calling the script [script_reproduc
 
 Script Usage:
 ```
-./script_reproduce_experiments.sh --instances-dir PATH --instances-list FILE --configs-list FILE --time-limit FLOAT --num-seeds INT>0 [--percentage-random-sample INTEGER 0-100]
+./script_reproduce_experiments.sh --instances-dir PATH --instances-list FILE --configs-list FILE --time-limit FLOAT --num-seeds INT>0 [--solver NAME] [--percentage-random-sample INTEGER 0-100]
 ```
 
 For example, to reproduce the full experiments for all MIPLIB instances and configurations tested in the article, one could run:

@@ -50,6 +50,9 @@
 #ifdef HAS_HIGHS
 #include "kernelpump/highsmodel.h"
 #endif
+#ifdef HAS_MOSEK
+#include "kernelpump/mosekmodel.h"
+#endif
 #include <fmt/format.h>
 
 // macro type savers
@@ -237,6 +240,17 @@ int main(int argc, char const *argv[])
 	}
 #else
 	if (solver == "highs")
+		throw std::runtime_error(fmt::format("Did not compile support for solver {}", solver));
+#endif
+
+#ifdef HAS_MOSEK
+	if (solver == "mosek")
+	{
+		model = MIPModelPtr(new MosekModel());
+		consoleInfo("MOSEK {}", MosekModel::version());
+	}
+#else
+	if (solver == "mosek")
 		throw std::runtime_error(fmt::format("Did not compile support for solver {}", solver));
 #endif
 
