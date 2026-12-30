@@ -8,14 +8,15 @@ configs_list=""
 time_limit=""
 num_seeds=""
 
-# optional argument.
+# optional arguments
 percentage_random_sample=100
+solver_override=""
 
 base_solutions_dir="./solutions" 
 solutions_sub_folder=$(date +%Y-%m-%d_%H-%M-%S)
 solutions_dir="$base_solutions_dir/$solutions_sub_folder"
 configs_dir="./settings/all"
-usage_str="Usage: $0 --instances-dir PATH --instances-list FILE --configs-list FILE --time-limit FLOAT --num-seeds INT>0 [--percentage-random-sample INTEGER 0-100]"
+usage_str="Usage: $0 --instances-dir PATH --instances-list FILE --configs-list FILE --time-limit FLOAT --num-seeds INT>0 [--solver NAME] [--percentage-random-sample INTEGER 0-100]"
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -42,6 +43,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --num-seeds)
             num_seeds="$2"
+            shift 2
+            ;;
+        --solver)
+            solver_override="$2"
             shift 2
             ;;
         *)
@@ -159,7 +164,11 @@ if ! [[ "$num_seeds" =~ ^[0-9]+$ ]] || (( num_seeds <= 0 )); then
 fi
 
 # Run experiments
-./script_run_experiments.sh --instances-dir $instances_dir --instances-list $instances_list --solutions-dir $solutions_dir --configs-dir $configs_dir --configs-list $configs_list --percentage-random-sample $percentage_random_sample --time-limit $time_limit --num-seeds $num_seeds
+solver_args=()
+if [[ -n "$solver_override" ]]; then
+    solver_args+=(--solver "$solver_override")
+fi
+./script_run_experiments.sh --instances-dir $instances_dir --instances-list $instances_list --solutions-dir $solutions_dir --configs-dir $configs_dir --configs-list $configs_list --percentage-random-sample $percentage_random_sample --time-limit $time_limit --num-seeds $num_seeds "${solver_args[@]}"
 
 file_list_instances_used="$solutions_dir/sorted_files_list.txt"
 echo "Note: the list of instances used in the experiments was stored in the file ${file_list_instances_used}"

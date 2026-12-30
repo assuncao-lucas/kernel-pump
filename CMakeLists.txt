@@ -70,6 +70,9 @@ find_package(MIPSTER)
 # Find HiGHS (optional; vcpkg manifest feature "highs", HIGHS_HOME, or a system install)
 find_package(HIGHS)
 
+# Find MOSEK (optional; MOSEK_HOME points at the SDK installation)
+find_package(MOSEK)
+
 # Find Threads
 find_package(Threads)
 
@@ -183,6 +186,21 @@ if (HIGHS_FOUND)
   # interface tests on toy models, compared against CPLEX when it is available (see the test)
   add_executable(highsmodel_test tests/highsmodel_test.cpp)
   target_link_libraries(highsmodel_test PRIVATE Kp::Lib)
+endif()
+
+if (MOSEK_FOUND)
+  target_compile_definitions(libkp PUBLIC HAS_MOSEK=1)
+  target_compile_definitions(kp PUBLIC HAS_MOSEK=1)
+  target_sources(libkp PRIVATE src/mosekmodel.cpp)
+  target_link_libraries(libkp PUBLIC Mosek::Mosek)
+  add_executable(mosekmodel_test tests/mosekmodel_test.cpp)
+  target_link_libraries(mosekmodel_test PRIVATE Kp::Lib)
+  if (WIN32 AND MOSEK_RUNTIME_LIBRARY)
+    foreach (_target kp mosekmodel_test)
+      add_custom_command(TARGET ${_target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MOSEK_RUNTIME_LIBRARY}" "$<TARGET_FILE_DIR:${_target}>")
+    endforeach()
+  endif()
 endif()
 
 # Generate version.h
